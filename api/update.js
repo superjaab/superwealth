@@ -213,6 +213,7 @@ const CONFIGS = {
 };
 
 const { requireSession } = require('./_session');  // v16.38
+const { renamePlate } = require('./_plateRename');  // v16.41
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -221,10 +222,21 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST')
     return res.status(405).json({ success:false, error:'Method not allowed' });
-  if (!await requireSession(req, res)) return;
+  const isRename = !!req.body && req.body.type === 'plateRename';
+  if (!await requireSession(req, res, { admin: isRename })) return;
 
   const sheetId = process.env.SHEET_ID;
   if (!sheetId) return res.status(500).json({ success:false, error:'Missing SHEET_ID' });
+
+  if (isRename) {
+    try {
+      const sheets = google.sheets({ version:'v4', auth: getAuth(['https://www.googleapis.com/auth/spreadsheets']) });
+      const out = await renamePlate(sheets, sheetId, req.body);
+      if (out.json.success && !req.body.dryRun && out.json.total)
+        await appendActivityLog({ action:'update', type:'plateRename', data:{ from:req.body.from, to:req.body.to, ...out.json }, req });
+      return res.status(out.status).json(out.json);
+    } catch(e) { return res.status(500).json({ success:false, error:e.message }); }
+  }
 
   const { type, rowId, data } = req.body || {};
   const cfg = CONFIGS[type];
