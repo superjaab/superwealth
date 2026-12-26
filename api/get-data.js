@@ -19,8 +19,11 @@ const SHEET_MAP = {
   capital:         { name:'Capital',          dateCol:null              },
   capitalMovement: { name:'CapitalMovements', dateCol:'movementDate'    },
   quickDefaults:   { name:'QuickDefaults',    dateCol:null              },
-  tripPair:        { name:'TripPairs',        dateCol:null              }
+  tripPair:        { name:'TripPairs',        dateCol:null              },
+  bankCheck:       { name:'BankChecks',       dateCol:null              }   // v16.48
 };
+// ชีตที่สร้างตอนบันทึกครั้งแรก — ยังไม่มี = ว่าง (ไม่ใช่ error)
+const OPTIONAL = ['tripPair','bankCheck'];
 
 // 'all' = the three main transaction sheets (used by summary tab)
 const ALL_TYPES = ['income','expense','truck'];
@@ -40,7 +43,7 @@ module.exports = async function handler(req, res) {
   if (!sheetId) return res.status(500).json({ success:false, error:'Missing SHEET_ID' });
 
   const { type='all', dateFrom, dateTo } = req.query;
-  const targets = type === 'all' ? ALL_TYPES : [type];
+  const targets = type === 'all' ? ALL_TYPES : [...new Set(String(type).split(','))];   // v16.48 — ขอหลายชีตในครั้งเดียวได้ (a,b,c)
 
   if (targets.some(t => !SHEET_MAP[t]))
     return res.status(400).json({ success:false, error:'Invalid type: '+type });
@@ -50,11 +53,21 @@ module.exports = async function handler(req, res) {
     const sheets = google.sheets({ version:'v4', auth });
 
     // ─── Single batchGet — ดึงทุก range พร้อมกันใน 1 API call (เร็วกว่า 3x) ───
-    const ranges = targets.map(t => `${SHEET_MAP[t].name}!A:AB`);   // v16.24 — A:AB (28 คอลัมน์) ครอบคลุม 🖼 รูป3/รูป4 ของ TruckJobs
-    const resp = await sheets.spreadsheets.values.batchGet({
-      spreadsheetId: sheetId, ranges
-    });
-    const valueRanges = resp.data.valueRanges || [];
+    const rangeOf = ts => ts.map(t => `${SHEET_MAP[t].name}!A:AB`);   // v16.24 — A:AB (28 คอลัมน์) ครอบคลุม 🖼 รูป3/รูป4 ของ TruckJobs
+    const read = async ts => ts.length ? (await sheets.spreadsheets.values.batchGet({
+      spreadsheetId: sheetId, ranges: rangeOf(ts)
+    })).data.valueRanges || [] : [];
+    let valueRanges;
+    try { valueRanges = await read(targets); }
+    catch (e) {
+      if (!/Unable to parse range/i.test(e.message) || !targets.some(t => OPTIONAL.includes(t))) throw e;
+      const must = targets.filter(t => !OPTIONAL.includes(t)), got = await read(must);
+      const opt = await Promise.all(targets.filter(t => OPTIONAL.includes(t)).map(async t => {
+        try { return [t, (await read([t]))[0]]; }
+        catch (e2) { if (/Unable to parse range/i.test(e2.message)) return [t, null]; throw e2; }
+      }));
+      valueRanges = targets.map(t => must.includes(t) ? got[must.indexOf(t)] : opt.find(o => o[0] === t)[1]);
+    }
 
     const result = {};
     targets.forEach((t, i) => {
@@ -86,9 +99,6 @@ module.exports = async function handler(req, res) {
     res.setHeader('Vary', 'Authorization');
     return res.json({ success:true, data:result });
   } catch(e) {
-    // v16.40 — ยังไม่เคยจับคู่ = ยังไม่มีชีตนี้ → ว่าง (ไม่ใช่ error)
-    if (type === 'tripPair' && /Unable to parse range/i.test(e.message))
-      return res.json({ success:true, data:{ tripPair: [] } });
     return res.status(500).json({ success:false, error:e.message });
   }
 };

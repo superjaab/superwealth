@@ -278,6 +278,17 @@ const CONFIGS = {
       rowId: id
     })
   },
+  // v16.48 — ตรวจยอดเงินจริงกับยอดที่ควรเหลือ (บันทึกต่อท้ายทุกครั้ง เก็บเป็นประวัติ)
+  bankCheck: {
+    name: 'BankChecks', color: '#0369a1', prefix: 'CHK',
+    headers: ['timestamp','checkDate','checkTime','actualBalance','expectedBalance','diff','note','rowId'],
+    data: (d, now, id) => ({
+      timestamp: now, checkDate: d.checkDate, checkTime: d.checkTime,
+      actualBalance: +d.actualBalance, expectedBalance: +d.expectedBalance || 0,
+      diff: Math.round((+d.actualBalance - (+d.expectedBalance || 0)) * 100) / 100,
+      note: d.note || '', rowId: id
+    })
+  },
   capitalMovement: {
     name: 'CapitalMovements', color: '#a855f7', prefix: 'MOV',
     headers: ['timestamp','docNumber','movementDate','accountRowId','accountName',
@@ -303,7 +314,7 @@ const MSG = {
   maintenance:'บันทึกการซ่อมบำรุงสำเร็จ', fuel:'บันทึกข้อมูลน้ำมันสำเร็จ',
   invoice:'บันทึกใบเสร็จสำเร็จ',
   capital:'บันทึกบัญชีเงินทุนสำเร็จ', capitalMovement:'บันทึกการเคลื่อนไหวเงินสำเร็จ',
-  quickDefaults:'บันทึกค่าลงด่วนแล้ว', tripPair:'บันทึกการจับคู่แล้ว'
+  quickDefaults:'บันทึกค่าลงด่วนแล้ว', tripPair:'บันทึกการจับคู่แล้ว', bankCheck:'บันทึกยอดเงินในบัญชีแล้ว'
 };
 
 const { requireSession } = require('./_session');  // v16.38
@@ -324,6 +335,9 @@ module.exports = async function handler(req, res) {
   const cfg = CONFIGS[type];
   if (!type || !data || !cfg)
     return res.status(400).json({ success:false, error:'Invalid type: ' + type });
+  if (type === 'bankCheck' && (data.actualBalance === '' || data.actualBalance == null || !Number.isFinite(+data.actualBalance) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(data.checkDate) || !/^\d{2}:\d{2}$/.test(data.checkTime)))
+    return res.status(400).json({ success:false, error:'ยอดเงินหรือวันที่ตรวจไม่ถูกต้อง' });
   if (type === 'tripPair') {
     const ids = data.trips, min = { pair: 2, unpair: 1 }[data.action];
     if (!min || !Array.isArray(ids) || ids.length < min || ids.length > 20 ||

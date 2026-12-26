@@ -943,19 +943,19 @@
 
     /* ─── LOADING ─── */
     #loading-overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1000;
+      position: fixed; inset: 0; background: rgba(15,23,42,0.6); z-index: 100001;
       display: flex; align-items: center; justify-content: center;
-      flex-direction: column; gap: 14px;
+      flex-direction: column; gap: 18px;
     }
     #loading-overlay.hidden { display: none; }
     .spinner {
-      width: 44px; height: 44px; border: 4px solid rgba(255,255,255,0.3);
+      width: 64px; height: 64px; border: 6px solid rgba(255,255,255,0.28);
       border-top-color: white; border-radius: 50%; animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     #loading-text {
-      color: white; font-size: 0.95rem; font-weight: 600;
-      background: rgba(0,0,0,0.4); padding: 6px 16px; border-radius: 20px;
+      color: white; font-size: 1.05rem; font-weight: 700; text-align: center; max-width: 86vw;
+      background: rgba(15,23,42,0.75); padding: 10px 22px; border-radius: 24px;
     }
 
     /* ─── TOAST ─── */
@@ -1542,6 +1542,29 @@
     #i-trip-list.multi .inc-trip-refresh { display:none }
     .inc-trip-add { width:100%; padding:10px; border:1.5px dashed #86efac; border-radius:8px; background:#f0fdf4; color:#15803d; font-weight:700; font-size:.82rem; font-family:inherit; cursor:pointer }
     .inc-trip-sum { margin-top:6px; padding:8px 10px; border-radius:8px; font-size:.8rem; font-weight:700; font-variant-numeric:tabular-nums; background:#f0fdf4; color:#15803d }
+    .bk-calc { display:grid; grid-template-columns:1fr auto; gap:7px 14px; margin-top:12px; font-size:.92rem; color:#334155; font-variant-numeric:tabular-nums }
+    .bk-calc > :nth-child(even) { text-align:right; font-weight:700 }
+    .bk-calc .bk-total { border-top:1px solid #e2e8f0; padding-top:10px; font-size:1.08rem; font-weight:800; color:#0f172a }
+    .bk-form { display:flex; gap:10px; align-items:flex-end; margin-top:16px; flex-wrap:wrap }
+    .bk-form label { flex:1; min-width:190px; font-size:.84rem; font-weight:700; color:#334155 }
+    .bk-form input { width:100%; margin-top:5px; padding:11px 12px; border:1.5px solid #cbd5e1; border-radius:10px; background:#fff; color:#0f172a; font:inherit; font-size:1.05rem; font-weight:700; text-align:right; box-sizing:border-box }
+    .bk-form button { min-height:46px; padding:0 20px; border:none; border-radius:10px; background:#0369a1; color:#fff; font:inherit; font-weight:800; cursor:pointer }
+    .bk-res { margin-top:12px; padding:12px 14px; border-radius:10px; font-size:.9rem; line-height:1.6 }
+    .bk-res b { font-size:1.02rem }
+    .bk-res.ok { background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0 }
+    .bk-res.bad { background:#fef2f2; color:#991b1b; border:1px solid #fecaca }
+    .bk-res.none { background:#f8fafc; color:#475569; border:1px solid #e2e8f0 }
+    .bk-hit { display:block; width:100%; margin-top:6px; padding:9px 11px; text-align:left; border:1px solid currentColor; border-radius:8px; background:transparent; color:inherit; font:inherit; font-size:.84rem; cursor:pointer }
+    .bk-hist { margin-top:12px; font-size:.84rem; color:#475569 }
+    .bk-hist summary { cursor:pointer; font-weight:700; padding:6px 0 }
+    .bk-hist div { display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid #e2e8f0; font-variant-numeric:tabular-nums }
+    body.dark .bk-calc, body.dark .bk-form label, body.dark .bk-hist { color:#cbd5e1 }
+    body.dark .bk-calc .bk-total { color:#f8fafc; border-color:rgba(148,163,184,.3) }
+    body.dark .bk-form input { background:#0b1120; color:#f8fafc; border-color:rgba(148,163,184,.35) }
+    body.dark .bk-res.ok { background:rgba(16,185,129,.13); color:#6ee7b7; border-color:rgba(16,185,129,.35) }
+    body.dark .bk-res.bad { background:rgba(239,68,68,.13); color:#fca5a5; border-color:rgba(239,68,68,.35) }
+    body.dark .bk-res.none { background:rgba(148,163,184,.1); color:#cbd5e1; border-color:rgba(148,163,184,.25) }
+    body.dark .bk-hist div { border-color:rgba(148,163,184,.25) }
     .cust-rounds { margin-top:6px; font-size:.8rem; line-height:1.6; color:#475569; overflow-wrap:anywhere }
     body.dark .cust-rounds { color:#cbd5e1 }
     .wht-box { margin:-2px 0 12px; padding:10px 12px; border-radius:10px; background:#f0f9ff; border:1px solid #bae6fd; color:#0c4a6e; font-size:.86rem; font-variant-numeric:tabular-nums }
@@ -2626,6 +2649,8 @@
         scroll-behavior: auto !important;
       }
       #fab { animation: none !important; }
+      /* v16.48 — วงหมุนบอกว่ากำลังทำงาน ต้องหมุนเสมอ (เดิมหยุดนิ่งบนเครื่องที่ปิดแอนิเมชัน) */
+      .spinner { animation-duration: 1.4s !important; animation-iteration-count: infinite !important; }
     }
   </style>
 
@@ -5335,7 +5360,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.47 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.48 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -5421,6 +5446,7 @@
           </span>
         </div>
       </div>
+      <p class="hint">💡 ยังไม่ส่งสินค้า ไม่ต้องกรอกวันส่ง — เที่ยวจะยาวถึงวันปัจจุบันให้เอง จนกว่าจะกลับมาใส่วันส่ง</p>
       <input type="hidden" id="t-status" value="รอโหลด">
       <input type="hidden" id="t-jobDate">
       <input type="hidden" id="t-jobTime">
@@ -6908,6 +6934,9 @@
     </div>
   </div>
 
+  <!-- v16.48 — ตรวจยอดเงินในบัญชีกับ ทุน + รายรับ − รายจ่าย -->
+  <div class="dash-card" id="bank-check-card" style="display:none;margin-bottom:14px"></div>
+
   <!-- v14.16 — UNIFIED CHARTS GRID: bar full-width on top, 2 donuts side-by-side below -->
   <div id="sum-charts-row" style="display:none">
     <!-- v15.55 — NEW: trip income/expense by ORIGIN month (วันเข้ารับ) + profit per bar group -->
@@ -8086,7 +8115,7 @@
 </datalist>
 
 <!-- Loading -->
-<div id="loading-overlay" class="hidden">
+<div id="loading-overlay" class="hidden" role="status" aria-live="assertive">
   <div class="spinner"></div>
   <div id="loading-text">กำลังดำเนินการ...</div>
 </div>
@@ -10159,9 +10188,7 @@ function populateLinkedTripsDropdown(editingRecord) {
     .sort((a,b) => (+b.tripRound||0) - (+a.tripRound||0));
 
   sel.innerHTML = '<option value="">— ไม่ลิงก์รอบเที่ยว —</option>' + candidates.map(t => {
-    const dates = (t.deliveryDate && t.deliveryDate !== t.pickupDate)
-      ? `${fmtDate(t.pickupDate)} → ${fmtDate(t.deliveryDate)}`
-      : fmtDate(t.pickupDate || t.jobDate);
+    const dates = _tripDatesText(t);
     const _tc = s => { s = String(s||'').trim(); return s.length > 16 ? s.slice(0, 16).trim() + '…' : s; };   // v16.27 — ตัดชื่อยาว กัน dropdown ล้นจอ (ค่าจริงยังอยู่ใน data-origin/customer)
     const route = (t.originCustomer && t.customerName && t.originCustomer !== t.customerName)
       ? `${_tc(t.originCustomer)} → ${_tc(t.customerName)}`
@@ -10479,9 +10506,7 @@ function populateExpenseLinkedTripsDropdown(editingRecord) {
     .sort((a,b) => (+b.tripRound||0) - (+a.tripRound||0));
 
   sel.innerHTML = '<option value="">— ไม่ลิงก์รอบเที่ยว —</option>' + candidates.map(t => {
-    const dates = (t.deliveryDate && t.deliveryDate !== t.pickupDate)
-      ? `${fmtDate(t.pickupDate)} → ${fmtDate(t.deliveryDate)}`
-      : fmtDate(t.pickupDate || t.jobDate);
+    const dates = _tripDatesText(t);
     const _tc = s => { s = String(s||'').trim(); return s.length > 16 ? s.slice(0, 16).trim() + '…' : s; };   // v16.27 — ตัดชื่อยาว กัน dropdown ล้นจอ (ค่าจริงยังอยู่ใน data-origin/customer)
     const route = (t.originCustomer && t.customerName && t.originCustomer !== t.customerName)
       ? `${_tc(t.originCustomer)} → ${_tc(t.customerName)}`
@@ -11467,8 +11492,8 @@ async function submitForm(formKey) {
     // Step 2: save to Sheets
     setLoadingText('กำลังบันทึกข้อมูล...');
     const result = await api('/api/save', { type: formKey, data });
-    hideLoading();
     if (result.success) {
+      setLoadingText('✅ บันทึกแล้ว กำลังอัปเดตข้อมูล...');   // v16.48 — หมุนต่อจนเสร็จจริง (ปิดใน finally)
       showToast('✅ ' + (result.message || 'บันทึกสำเร็จ'), 'success');
       // SIDE EFFECT: if income linked to a trip → mark trip as "จ่ายแล้ว"
       if (formKey === 'income') await _markTripsPaid(_incomeParts(data).map(p => p.linkedTripRowId).filter(Boolean));
@@ -11488,6 +11513,7 @@ async function submitForm(formKey) {
     hideLoading();
     showToast('เกิดข้อผิดพลาด: ' + e.message, 'error');
   } finally {
+    hideLoading();
     // v14.37 — always release the lock + re-enable button
     _submitInFlight.delete(formKey);
     _setSubmitButtonState(formKey, false);
@@ -12257,8 +12283,8 @@ async function performEditUpdate(type, data) {
     data.userAgent = navigator.userAgent;
     const prevInc = type === 'income' ? (_listCache.income || _master.incomeHistory || []).find(r => r.rowId === rowId) : null;
     const result = await api('/api/update', { type, rowId, data });
-    hideLoading();
     if (result.success) {
+      setLoadingText('✅ บันทึกแล้ว กำลังอัปเดตข้อมูล...');
       showToast('✅ ' + (result.message || 'อัปเดตสำเร็จ'), 'success');
       // v16.35 — แก้รายรับแล้วลิงก์รอบ "เพิ่ม" → รอบใหม่เป็นจ่ายแล้ว (รอบที่ลิงก์อยู่เดิมไม่แตะ)
       if (type === 'income' && prevInc) {
@@ -12275,9 +12301,8 @@ async function performEditUpdate(type, data) {
       showToast(result.error || 'อัปเดตไม่สำเร็จ', 'error');
     }
   } catch (e) {
-    hideLoading();
     showToast('ผิดพลาด: ' + e.message, 'error');
-  }
+  } finally { hideLoading(); }
 }
 
 // ─── v15.50 — Expense multi-category, each with its own amount ───────
@@ -12765,8 +12790,8 @@ async function submitData(type, data, resetFn) {
   try {
     data.userAgent = navigator.userAgent;
     const result = await api('/api/save', { type, data });
-    hideLoading();
     if (result.success) {
+      setLoadingText('✅ บันทึกแล้ว กำลังอัปเดตข้อมูล...');
       showToast('✅ ' + (result.message || 'บันทึกสำเร็จ'), 'success');
       if (resetFn) resetFn();
       // v14.97 — Refresh master data so new vehicle/driver/customer/etc.
@@ -12775,7 +12800,8 @@ async function submitData(type, data, resetFn) {
       // Refresh the inline list if we're viewing it
       try { reloadList(type); } catch(e) {}
     } else { showToast('บันทึกไม่สำเร็จ: ' + result.error, 'error'); }
-  } catch(e) { hideLoading(); showToast('เกิดข้อผิดพลาด: ' + e.message, 'error'); }
+  } catch(e) { showToast('เกิดข้อผิดพลาด: ' + e.message, 'error'); }
+  finally { hideLoading(); }
 }
 
 const EMPTY_META = {
@@ -14427,7 +14453,7 @@ function renderTruckList(items) {
     const hasSpan = r.pickupDate && r.deliveryDate && r.pickupDate !== r.deliveryDate;
     const dateLabel = hasSpan
       ? `📥 ${fmtDate(r.pickupDate)} → 📤 ${fmtDate(r.deliveryDate)}`
-      : (r.pickupDate ? `📥 ${fmtDate(r.pickupDate)}` :
+      : (r.pickupDate ? `📥 ${_tripDatesText(r)}` :
          r.deliveryDate ? `📤 ${fmtDate(r.deliveryDate)}` :
          `📅 ${fmtDate(r.jobDate)}${r.jobTime?' '+r.jobTime:''}`);
     // ── ค่าขนส่ง: ใช้ freightCost ก่อน → ถ้า 0 ใช้รายรับที่ link มา (v15.69 byRow+byRound) ──
@@ -14993,13 +15019,44 @@ function _refreshPlateFilterOptions() {
 // Simple rule based on delivery date (end of trip):
 //   - deliveryDate < TODAY  → "ส่งแล้ว"
 //   - deliveryDate ≥ TODAY  → "กำลังขนส่ง"
-// Fallback: if no deliveryDate, use pickupDate (= single-day trip)
+// v16.48 — ไม่ได้ลงวันส่ง = ยังขนส่งอยู่ → ยาวถึงวันนี้เรื่อยๆ จนกว่าจะลงวันส่ง หรือรถคันเดิมออกรอบใหม่
 function _autoTripStatus(r) {
   const now = new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Bangkok'}));
   const todayNum = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
-  const endNum = _calDateNum(r.deliveryDate || r.pickupDate || r.jobDate);
+  if (!r.deliveryDate) return _tripOpen(r) ? 'กำลังขนส่ง' : 'ส่งแล้ว';
+  const endNum = _calDateNum(r.deliveryDate);
   if (endNum === null) return 'กำลังขนส่ง';
   return endNum < todayNum ? 'ส่งแล้ว' : 'กำลังขนส่ง';
+}
+function _bkkNow() { return new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Bangkok' }); }   // "2026-12-27 09:05:12"
+let _plateStartsCache = null, _plateStartsSrc = null;
+function _nextTripStart(t) {   // วันออกรอบถัดไปของรถคันเดียวกัน
+  const src = (_master.truckHistory || []).length ? _master.truckHistory : _calTrips;
+  if (_plateStartsSrc !== src) {
+    _plateStartsCache = {}; _plateStartsSrc = src;
+    src.forEach(x => { const s = _calDateNum(x.pickupDate || x.jobDate); if (s !== null && x.plateNumber) (_plateStartsCache[x.plateNumber.trim()] ??= []).push([s, +x.tripRound || 0]); });
+  }
+  const s = _calDateNum(t.pickupDate || t.jobDate), rd = +t.tripRound || 0;
+  const later = (_plateStartsCache[(t.plateNumber || '').trim()] || []).filter(([n, r]) => n > s || (n === s && r > rd)).map(x => x[0]);
+  return later.length ? Math.min(...later) : null;
+}
+// วันสิ้นสุดของเที่ยวที่ยังไม่ลงวันส่ง
+function _tripOpenEnd(t) {
+  const s = _calDateNum(t.pickupDate || t.jobDate);
+  if (s === null) return null;
+  const next = _nextTripStart(t), today = _calDateNum(_bkkNow());
+  return Math.max(s, next !== null && next < today ? next : today);
+}
+function _tripOpen(t) {
+  if (t.deliveryDate) return false;
+  const next = _nextTripStart(t);
+  return next === null || next > _calDateNum(_bkkNow());
+}
+function _tripDatesText(t) {
+  const from = fmtDate(t.pickupDate || t.jobDate);
+  if (t.deliveryDate) return t.deliveryDate !== t.pickupDate ? `${from} → ${fmtDate(t.deliveryDate)}` : from;
+  const s = _calDateNum(t.pickupDate || t.jobDate), now = _calDateNum(_bkkNow());
+  return _tripOpen(t) && s !== null && s < now ? `${from} → วันนี้ (ยังไม่ลงวันส่ง)` : from;
 }
 function _statusColor(s) {
   return s === 'ส่งแล้ว' ? '#10b981' : '#3b82f6';   // green | blue
@@ -15048,6 +15105,7 @@ function _getTripSpan(t) {
   const d = _calDateNum(t.deliveryDate);
   const all = [j,p,d].filter(x => x !== null);
   if (all.length === 0) return null;
+  if (d === null) all.push(_tripOpenEnd(t));   // v16.48
   return { startNum: Math.min(...all), endNum: Math.max(...all) };
 }
 
@@ -15246,7 +15304,7 @@ function _buildMonthGridWeeks(_calYear, _calMonth, trips) {
         (t.origin || t.destination) ? '📍 ' + (t.origin||'-') + ' → ' + (t.destination||'-') : '',
         t.cargoList ? '📦 ' + t.cargoList : '',
         t.freightCost ? '💰 ' + t.freightCost + '฿' : '',
-        ev.isMultiDay ? '📥 ' + (t.pickupDate||t.jobDate||'') + ' → 📤 ' + (t.deliveryDate||t.jobDate||'') : ''
+        ev.isMultiDay ? '📥 ' + (t.pickupDate||t.jobDate||'') + ' → 📤 ' + (t.deliveryDate || (_tripOpen(t) ? 'ยังไม่ลงวันส่ง (นับถึงวันนี้)' : 'ยังไม่ลงวันส่ง')) : ''
       ].filter(x => x).join('\n');
 
       // Click → open day modal of the segment's start day
@@ -15491,7 +15549,10 @@ function setSummaryYear(y) {
 function initSummaryOnce() {
   const y = new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Bangkok'})).getFullYear();
   // เข้าหน้านี้ซ้ำ → คงช่วงที่เลือกไว้ ยกเว้นยังดู "ปีปัจจุบัน" ค้างไว้แล้วขึ้นปีใหม่
-  if (_summaryInited && (y === _sumAutoYear || _sumFullYear() !== _sumAutoYear)) return;
+  if (_summaryInited && (y === _sumAutoYear || _sumFullYear() !== _sumAutoYear)) {
+    if (Date.now() - _sumLoadedAt > 3000) loadSummary();   // v16.48 — กลับมาหน้านี้ → ยอดล่าสุดเสมอ (รวมรายการที่เพิ่งลง)
+    return;
+  }
   _summaryInited = true;
   _sumAutoYear = y;
   setSummaryYear(y);
@@ -15516,6 +15577,105 @@ function goToTabList(tab, e) {
 }
 
 let _sumLoadSeq = 0;
+// ═══ v16.48 — ตรวจยอดเงินในบัญชี ═══
+// ยอดที่ควรเหลือ = เงินทุน (ธนาคาร+เงินสด) + รายรับทั้งหมด − รายจ่ายทั้งหมด (นับทุกรายการ ไม่ขึ้นกับช่วงวันที่ที่เลือกดู)
+let _bankData = null, _sumLoadedAt = 0;
+// ยอดที่ควรเหลือ ณ เวลา at {date, time, ts} — รายการวันเดียวกันที่ลงทีหลังและเวลาหลังจากนั้น ไม่นับ
+function _bankExpected(d, at) {
+  const inRange = (date, time, ts) => !date || date < at.date ||
+    (date === at.date && (String(time || '').padStart(5, '0') <= at.time || String(ts || '') <= at.ts));
+  const sum = (rows, dc, tc) => _money2(rows.filter(r => inRange(r[dc], r[tc], r.timestamp)).reduce((s, r) => s + _detectAmount(r), 0));
+  const acc = d.capital.filter(a => String(a.active).toLowerCase() !== 'false' && (!a.startDate || a.startDate <= at.date));
+  const bal = f => _money2(acc.filter(f).reduce((s, a) => s + (parseFloat(a.currentBalance) || 0), 0));
+  const capital = bal(a => a.accountType !== 'loan'), loan = bal(a => a.accountType === 'loan');
+  const income = sum(d.income, 'incomeDate', 'incomeTime'), expense = sum(d.expense, 'expenseDate', 'expenseTime');
+  return { capital, loan, income, expense, total: _money2(capital + income - expense) };
+}
+function _bankNow() { const n = _bkkNow(); return { date: n.slice(0, 10), time: n.slice(11, 16), ts: new Date().toISOString() }; }
+function _bankAt(c) { return { date: c.checkDate, time: String(c.checkTime || '').slice(0, 5).padStart(5, '0'), ts: String(c.timestamp || '') }; }
+async function loadBankCheck() {
+  if (!isAuthed()) return;
+  try {
+    const j = await (await fetch('/api/get-data?type=income,expense,capital,bankCheck')).json();
+    if (!j.success) throw new Error(j.error);
+    _bankData = j.data;
+    renderBankCheck();
+  } catch (e) { console.warn('Bank check load failed:', e); }
+}
+// รายการที่น่าจะเป็นต้นเหตุ: ยอดเท่าส่วนต่างพอดี หรือดูเหมือนลงซ้ำ
+function _bankSuspects(diff, at) {
+  const less = diff < 0, type = less ? 'income' : 'expense', dc = type + 'Date', abs = Math.abs(diff);
+  const rows = _bankData[type].filter(r => r.rowId && (r[dc] || '') <= at.date), seen = {}, out = [];
+  rows.forEach(r => {
+    const amt = _detectAmount(r), key = [r[dc], amt, r.linkedTripRowId, r.linkedTrips, r.vendor || r.customerName, r.category, r.expenseDetail].join('|');
+    if (Math.abs(amt - abs) < 1) out.unshift([r, amt, 'ยอดเท่ากับส่วนต่างพอดี']);
+    else if (seen[key]) out.push([r, amt, 'ดูเหมือนลงซ้ำ']);
+    seen[key] = 1;
+  });
+  return out.slice(0, 4).map(([r, amt, why]) => `<button type="button" class="bk-hit" onclick="goToRecord('${type}','${escAttr(r.rowId)}')">🔎 ${fmtDate(r[dc])} · ${escHtml(r.docNumber || '')} · ${fmtBaht(amt)} — ${why} ›</button>`).join('');
+}
+function _bankResultHtml(actual, expected, at, label) {
+  const diff = _money2(actual - expected);
+  if (Math.abs(diff) < 1) return `<div class="bk-res ok"><b>✅ ยอดตรงกัน</b><br>${label} เงินจริง ${fmtBaht(actual)} ตรงกับที่ควรเหลือ</div>`;
+  const why = diff < 0
+    ? 'อาจมีรายจ่ายที่ยังไม่ได้ลง หรือรายรับที่ลงซ้ำ/เงินยังไม่เข้า'
+    : 'อาจมีรายรับหรือเงินทุนที่ยังไม่ได้ลง หรือรายจ่ายที่ลงซ้ำ/ยังไม่ได้จ่ายจริง';
+  return `<div class="bk-res bad"><b>⚠️ ไม่ตรง — เงินจริง${diff < 0 ? 'ขาด' : 'เกิน'} ${fmtBaht(Math.abs(diff))}</b><br>
+    ${label} เงินจริง ${fmtBaht(actual)} · ควรเหลือ ${fmtBaht(expected)}<br>${why}${_bankSuspects(diff, at)}</div>`;
+}
+function renderBankCheck() {
+  const card = document.getElementById('bank-check-card');
+  if (!card || !_bankData) return;
+  const e = _bankExpected(_bankData, _bankNow());
+  const typed = document.getElementById('bk-actual')?.value || '';
+  const checks = _bankData.bankCheck.filter(c => c.checkDate).reverse(), last = checks[0];
+  card.style.display = '';
+  card.innerHTML = `
+    <div class="dash-card-title">🏦 ตรวจยอดเงินในบัญชี</div>
+    <div class="dash-card-sub">นับทุกรายการตั้งแต่เริ่มจนถึงวันนี้ ไม่ขึ้นกับช่วงวันที่ที่เลือกด้านบน</div>
+    <div class="bk-calc">
+      <div>เงินทุนรวม</div><div class="priv-amt">${fmtBaht(e.capital)}</div>
+      <div>+ รายรับทั้งหมด</div><div class="priv-amt" style="color:#16a34a">+${fmtBaht(e.income)}</div>
+      <div>− รายจ่ายทั้งหมด</div><div class="priv-amt" style="color:#dc2626">−${fmtBaht(e.expense)}</div>
+      <div class="bk-total">เงินที่ควรเหลือ</div><div class="bk-total priv-amt" id="bk-expected">${fmtBaht(e.total)}</div>
+    </div>
+    ${e.loan > 0 ? `<div class="dash-card-sub" style="margin-top:6px">มีบัญชีเงินกู้ ${fmtBaht(e.loan)} — ไม่ได้นับรวมในเงินทุนด้านบน</div>` : ''}
+    <div class="bk-form">
+      <label for="bk-actual">เงินจริงตอนนี้ (ทุกบัญชี + เงินสดที่ถืออยู่)
+        <input type="text" inputmode="decimal" id="bk-actual" placeholder="0.00" autocomplete="off" oninput="this.value=formatMoneyDisplay(this.value);_bankPreview()" onkeydown="if(event.key==='Enter')saveBankCheck()"></label>
+      <button type="button" onclick="saveBankCheck()">บันทึกยอด</button>
+    </div>
+    <div id="bk-result" role="status"></div>
+    ${checks.length ? `<details class="bk-hist"><summary>ประวัติการตรวจ ${checks.length} ครั้ง</summary>${checks.slice(0, 10).map(c => {
+      const at = _bankAt(c), df = _money2((parseFloat(c.actualBalance) || 0) - _bankExpected(_bankData, at).total);
+      return `<div><span>${fmtDate(c.checkDate)} ${at.time} น.</span><span class="priv-amt">${fmtBaht(c.actualBalance)} · ${Math.abs(df) < 1 ? '✅ ตรง' : (df < 0 ? 'ขาด ' : 'เกิน ') + fmtBaht(Math.abs(df))}</span></div>`;
+    }).join('')}</details>` : ''}`;
+  document.getElementById('bk-actual').value = typed;
+  _bankPreview();
+}
+// กำลังพิมพ์ → เทียบกับยอดตอนนี้ · ไม่ได้พิมพ์ → ผลตรวจครั้งล่าสุด (คิดใหม่ทุกครั้ง: ไปแก้รายการที่ผิดแล้วผลเปลี่ยนตาม)
+function _bankPreview() {
+  const box = document.getElementById('bk-result'), v = document.getElementById('bk-actual').value;
+  const last = _bankData.bankCheck.filter(c => c.checkDate).pop();
+  if (v) { const at = _bankNow(); box.innerHTML = _bankResultHtml(_moneyVal('bk-actual'), _bankExpected(_bankData, at).total, at, 'ตอนนี้'); }
+  else if (last) { const at = _bankAt(last); box.innerHTML = _bankResultHtml(parseFloat(last.actualBalance) || 0, _bankExpected(_bankData, at).total, at, `ตรวจล่าสุด ${fmtDate(last.checkDate)} ${at.time} น.`); }
+  else box.innerHTML = '<div class="bk-res none">เปิดแอปธนาคารดูยอดเงิน แล้วกรอกช่องด้านบน ระบบจะบอกว่าตรงหรือขาด/เกินเท่าไร</div>';
+}
+async function saveBankCheck() {
+  if (!requireAuth()) return;
+  const el = document.getElementById('bk-actual');
+  if (!el.value) { showToast('กรุณากรอกเงินจริงตอนนี้', 'warning'); el.focus(); return; }
+  const at = _bankNow();
+  showLoading('กำลังบันทึกยอดเงิน...');
+  try {
+    const r = await api('/api/save', { type: 'bankCheck', data: { checkDate: at.date, checkTime: at.time, actualBalance: _moneyVal('bk-actual'), expectedBalance: _bankExpected(_bankData, at).total } });
+    if (!r.success) throw new Error(r.error);
+    el.value = '';
+    await loadBankCheck();
+    showToast('✅ ' + r.message, 'success');
+  } catch (e) { showToast('บันทึกไม่สำเร็จ: ' + e.message, 'error'); }
+  finally { hideLoading(); }
+}
 async function loadSummary() {
   const dateFrom = document.getElementById('sum-dateFrom').value;
   const dateTo   = document.getElementById('sum-dateTo').value;
@@ -15525,6 +15685,8 @@ async function loadSummary() {
   const cacheKey = `sum_${dateFrom}_${dateTo}`;
   _fillSummaryYears();
   if (!isAuthed()) return;   // v16.38
+  _sumLoadedAt = Date.now();
+  loadBankCheck();   // v16.48 — ไม่ต้องรอ
   const seq = ++_sumLoadSeq;   // v16.39 — กดเปลี่ยนปีเร็วๆ → ใช้เฉพาะผลของครั้งล่าสุด
   const placeholder = document.getElementById('sum-placeholder');
 
@@ -15589,6 +15751,25 @@ function _detectAmount(r) {
 
 // ─── v15.65 — FORECAST (คาดการณ์) — ใส่ค่าเที่ยวสมมุติของรอบที่ยังไม่จ่าย → ดูภาพรวมที่คาดว่าจะได้
 //   เป็นการประมาณการล้วน ไม่บันทึกลง Sheet, อยู่ใน memory/DOM, หายเมื่อรีเฟรช
+// v16.48 — ยอดที่เคยได้ล่าสุดของเที่ยวแบบเดียวกัน (ลูกค้า+เส้นทาง ก่อน แล้วค่อยเส้นทางอย่างเดียว)
+function _fcLastPaid(trip) {
+  const n = s => String(s || '').toLowerCase().replace(/[^a-z0-9\u0E01-\u0E4E]/g, '');   // ตัดอิโมจิ/ช่องว่าง
+  const k = t => [n(t.origin) + '|' + n(t.destination), n(t.originCustomer), n(t.customerName)];
+  const [route, oc, cn] = k(trip), maps = _incomeByTripMaps();
+  if (route === '|' && !oc) return null;
+  let best = null;
+  (_master.truckHistory || []).forEach(t => {
+    if (t.rowId === trip.rowId) return;
+    const amt = (t.rowId && maps.byRow[t.rowId]) || (parseFloat(t.freightCost) || 0);
+    const [r2, oc2, cn2] = k(t);
+    if (!(amt > 0) || r2 !== route) return;
+    const same = oc2 !== oc ? 0 : cn2 === cn ? 2 : 1;
+    if (route === '|' && same < 2) return;
+    const key = same * 1e6 + (+t.tripRound || 0);
+    if (!best || key > best.key) best = { key, same, amt: _money2(amt), round: t.tripRound };
+  });
+  return best;
+}
 function openForecast() {
   if (!_fcSnapshot || !Array.isArray(_fcSnapshot.trucks)) {
     showToast('กรุณากด "🔄 โหลด" ข้อมูลสรุปก่อน', 'warning');
@@ -15608,19 +15789,21 @@ function openForecast() {
     list.innerHTML = '<div style="text-align:center;color:#16a34a;padding:24px;font-weight:700">✅ ทุกรอบในช่วงนี้จ่ายครบแล้ว<br><span style="font-size:.8rem;font-weight:500;color:#94a3b8">ไม่มีรอบค้างจ่ายให้คาดการณ์</span></div>';
   } else {
     list.innerHTML =
-      `<div style="font-size:.8rem;color:#64748b;margin-bottom:10px">พบ <b style="color:#7c3aed">${unpaid.length}</b> รอบที่ยังไม่จ่าย — ใส่ยอดค่าเที่ยวที่คาดว่าจะได้ (สมมุติ) แล้วกด "คำนวณ"</div>` +
+      `<div style="font-size:.8rem;color:#64748b;margin-bottom:10px">พบ <b style="color:#7c3aed">${unpaid.length}</b> รอบที่ยังไม่จ่าย — เติมยอดล่าสุดที่เคยได้ของเที่ยวแบบเดียวกันให้แล้ว แตะที่ยอดเพื่อแก้ได้</div>` +
       unpaid.map(t => {
-        const dates = (t.deliveryDate && t.deliveryDate !== t.pickupDate)
-          ? `${fmtDate(t.pickupDate)} → ${fmtDate(t.deliveryDate)}` : fmtDate(t.pickupDate || t.jobDate);
+        const dates = _tripDatesText(t);
         const who = t.originCustomer || t.customerName || '';
-        const def = (parseFloat(t.freightCost) || 0) > 0 ? formatMoneyDisplay(String(t.freightCost)) : '';
+        const own = parseFloat(t.freightCost) || 0, last = own > 0 ? null : _fcLastPaid(t);
+        const def = own > 0 ? formatMoneyDisplay(String(own)) : last ? formatMoneyDisplay(String(last.amt)) : '';
+        const from = own > 0 ? 'ค่าขนส่งที่ลงไว้' : last ? (last.same ? `เท่ารอบ #${last.round} ที่เคยได้` : `เส้นทางเดียวกับรอบ #${last.round} (คนละลูกค้า)`) : 'ยังไม่เคยได้เงินเส้นทางนี้ — กรอกเอง';
         return `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9">
           <div style="flex:1;min-width:0">
             <div style="font-weight:700;color:#0f172a">รอบ #${escHtml(String(t.tripRound))} <span style="font-size:.72rem;color:#94a3b8;font-weight:500">${escHtml(t.plateNumber || '')}</span></div>
             <div style="font-size:.72rem;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(dates)}${who ? ' • ' + escHtml(who) : ''}</div>
+            <div style="font-size:.72rem;font-weight:600;color:${def ? '#7c3aed' : '#b45309'}">${escHtml(from)}</div>
           </div>
-          <input type="text" inputmode="decimal" class="fc-amt" value="${def}" placeholder="0.00"
-                 oninput="this.value=formatMoneyDisplay(this.value)"
+          <input type="text" inputmode="decimal" class="fc-amt" aria-label="ยอดคาดการณ์รอบ #${escAttr(String(t.tripRound))}" value="${def}" placeholder="0.00"
+                 oninput="this.value=formatMoneyDisplay(this.value);forecastCalc()"
                  style="width:118px;flex-shrink:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums">
         </div>`;
       }).join('');
@@ -15628,6 +15811,7 @@ function openForecast() {
   const res = document.getElementById('fc-result');
   if (res) res.style.display = 'none';
   document.getElementById('forecast-modal').style.display = 'flex';
+  if (unpaid.length) forecastCalc();
 }
 function forecastCalc() {
   if (!_fcSnapshot) return;
@@ -16850,9 +17034,7 @@ function renderTruckTable(truck) {
     const status = _autoTripStatus(r);
     const info   = statusMap[status] || { cls: 'driving', label: status };
     const round  = r.tripRound ? `#${r.tripRound}` : '—';
-    const dates  = (r.deliveryDate && r.deliveryDate !== r.pickupDate)
-      ? `${fmtDate(r.pickupDate)} → ${fmtDate(r.deliveryDate)}`
-      : fmtDate(r.pickupDate || r.jobDate);
+    const dates  = _tripDatesText(r);
     const job = [r.plateNumber, r.customerName].filter(x => x).join(' • ') || '-';
     // v15.63 — "จ่ายแล้ว" อิงรายรับที่ลิงก์จริง (เหมือนหน้ารายการเที่ยว) กันสถานะค้างค่าเก่า
     const _m = _incomeByTripMaps();
@@ -17199,7 +17381,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.47';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.48';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
