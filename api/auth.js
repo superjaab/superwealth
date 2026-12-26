@@ -628,9 +628,7 @@ function maskCode(c) {
   return c.slice(0,1) + '••••' + c.slice(-1);
 }
 function genUuid() {
-  return 'SES-' + Date.now().toString(36) + '-' +
-         Math.random().toString(36).substr(2,8) +
-         Math.random().toString(36).substr(2,8);
+  return 'SES-' + crypto.randomUUID();   // v16.38 — เซสชันคือกุญแจของ API ข้อมูลแล้ว ต้องเดาไม่ได้
 }
 function genId(prefix) {
   const now = new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Bangkok'}));

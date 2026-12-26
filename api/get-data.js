@@ -24,6 +24,8 @@ const SHEET_MAP = {
 // 'all' = the three main transaction sheets (used by summary tab)
 const ALL_TYPES = ['income','expense','truck'];
 
+const { requireSession } = require('./_session');  // v16.38
+
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -31,6 +33,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET')
     return res.status(405).json({ success:false, error:'Method not allowed' });
+  if (!await requireSession(req, res)) return;
 
   const sheetId = process.env.SHEET_ID;
   if (!sheetId) return res.status(500).json({ success:false, error:'Missing SHEET_ID' });
@@ -79,6 +82,7 @@ module.exports = async function handler(req, res) {
 
     // Cache headers so browser/CDN won't re-fetch ทุกครั้ง (5s freshness)
     res.setHeader('Cache-Control', 'private, max-age=5, stale-while-revalidate=30');
+    res.setHeader('Vary', 'Authorization');
     return res.json({ success:true, data:result });
   } catch(e) {
     return res.status(500).json({ success:false, error:e.message });

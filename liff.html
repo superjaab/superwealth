@@ -108,11 +108,59 @@
   </div>
 </div>
 
+<!-- v16.38 — ล็อกอิน -->
+<div class="overlay" id="login" style="z-index:9999;background:#f5f7fb">
+  <form id="loginForm" style="flex:none;display:block;padding:0;width:min(320px,86vw);text-align:center">
+    <div style="font-size:44px">🔒</div>
+    <label for="loginCode" style="display:block;font-size:18px;font-weight:800;margin:8px 0 4px">กรอกรหัสผ่าน</label>
+    <div style="font-size:13px;color:#667085;margin-bottom:14px">รหัสเดียวกับหน้าเว็บ · ใส่ครั้งเดียว เครื่องนี้จะจำไว้</div>
+    <input type="password" id="loginCode" autocomplete="current-password" style="width:100%;padding:13px;border:1.5px solid #cbd5e1;border-radius:12px;box-sizing:border-box;text-align:center;font-size:18px">
+    <div id="loginMsg" role="alert" style="min-height:22px;margin:8px 0;font-size:13px;color:#b91c1c"></div>
+    <button type="submit" id="loginBtn" style="width:100%;padding:14px;border:none;border-radius:12px;background:#2563eb;color:#fff;font:inherit;font-size:16px;font-weight:800">เข้าสู่ระบบ</button>
+  </form>
+</div>
+
 <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
   // ใส่ LIFF ID เมื่อตั้งค่าใน LINE Developers Console แล้ว (auto-close กลับแชต)
   const LIFF_ID = "";
   const API = location.origin;
+
+  // ── v16.38 — ต้องล็อกอินก่อน (รหัสเดียวกับหน้าเว็บ จำไว้ในเครื่อง ใส่ครั้งเดียว) ──
+  const _sid = () => localStorage.getItem('auth_sid') || sessionStorage.getItem('auth_sid') || '';
+  const _rawFetch = window.fetch.bind(window);
+  window.fetch = async (url, opts) => {
+    if (!String(url).startsWith(API + '/api/') || !_sid()) return _rawFetch(url, opts);
+    const res = await _rawFetch(url, { ...opts, headers: { ...(opts && opts.headers), Authorization: 'Bearer ' + _sid() } });
+    if (res.status === 401) showLogin();
+    return res;
+  };
+  let _loginReload = false;   // ยังไม่ได้โหลดตัวเลือกในฟอร์ม → ล็อกอินแล้วต้องโหลดหน้าใหม่
+  function showLogin() {
+    // หมดอายุตอนกดบันทึก → ไม่โหลดหน้าใหม่ ข้อมูลที่กรอกไว้ไม่หาย
+    if (!document.getElementById('overlay').classList.contains('show')) _loginReload = true;
+    document.getElementById('login').classList.add('show');
+    document.getElementById('loginCode').focus();
+  }
+  document.getElementById('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const code = document.getElementById('loginCode'), msg = document.getElementById('loginMsg'), btn = document.getElementById('loginBtn');
+    if (!code.value.trim()) return;
+    btn.disabled = true; msg.textContent = 'กำลังตรวจสอบ...';
+    try {
+      const j = await (await _rawFetch(API + '/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', code: code.value.trim(), device: ('LINE Form ' + navigator.userAgent).slice(0, 80) }) })).json();
+      if (!j.success) { msg.textContent = '⚠️ ' + (j.error || 'รหัสไม่ถูกต้อง'); code.value = ''; code.focus(); return; }
+      localStorage.setItem('auth_sid', j.sessionId);
+      if (j.isAdmin) localStorage.setItem('auth_admin', '1'); else localStorage.removeItem('auth_admin');
+      if (_loginReload) return location.reload();
+      msg.textContent = ''; code.value = '';
+      document.getElementById('login').classList.remove('show');
+      document.getElementById('overlay').classList.remove('show');   // กลับไปที่ฟอร์ม กดบันทึกอีกครั้ง
+    } catch (err) { msg.textContent = '⚠️ เชื่อมต่อไม่ได้ กรุณาลองใหม่'; }
+    finally { btn.disabled = false; }
+  });
+  if (!_sid()) showLogin();
   const PROVINCES = ['กรุงเทพ','นครราชสีมา','ขอนแก่น','อุดรธานี','เชียงใหม่','สมุทรปราการ',
     'ชลบุรี','นนทบุรี','พระนครศรีอยุธยา','ระยอง','นครปฐม','ปทุมธานี','สระบุรี','สุราษฎร์ธานี'];
 

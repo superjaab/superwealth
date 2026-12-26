@@ -5314,7 +5314,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.37 | 26/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.38 | 26/12/2026</span>
   </div>
 </aside>
 
@@ -8238,6 +8238,19 @@ function setIsAdmin(flag) {
   if (localStorage.getItem('auth_sid')) localStorage.setItem('auth_admin', '1');
   else sessionStorage.setItem('auth_admin', '1');
 }
+// v16.38 — แนบเซสชันไปกับทุกคำขอ /api/ ของเว็บนี้ (API ข้อมูลไม่ตอบถ้าไม่ได้ล็อกอิน)
+const _rawFetch = window.fetch.bind(window);
+window.fetch = async (url, opts) => {
+  const sid = getSessionId();
+  if (typeof url !== 'string' || !url.startsWith('/api/') || !sid) return _rawFetch(url, opts);
+  const res = await _rawFetch(url, { ...opts, headers: { ...(opts && opts.headers), Authorization: 'Bearer ' + sid } });
+  if (res.status === 401 && !_IS_LOCAL_DEV && getSessionId() === sid) {
+    setSessionId(''); setIsAdmin(false); applyAuthGating();
+    showLoginModal();
+    showToast('🔒 เซสชันหมดอายุ — เข้าสู่ระบบใหม่ ข้อมูลที่กรอกค้างไว้ยังอยู่', 'warning');
+  }
+  return res;
+};
 function handleAuthClick() {
   if (isAuthed()) doLogout();
   else showLoginModal();
@@ -8290,6 +8303,8 @@ async function doLogin() {
     closeLoginModal();
     applyAuthGating();
     showToast(result.isAdmin ? '👑 เข้าสู่ระบบ Admin สำเร็จ' : '✅ เข้าสู่ระบบสำเร็จ', 'success');
+    // v16.38 — เซสชันหมดอายุระหว่างใช้งาน → ไม่รีโหลดหน้า ฟอร์มที่กรอกค้างไม่หาย / เพิ่งเข้ามา → โหลดหน้าใหม่ให้ข้อมูลครบ
+    if (_master._loaded) await loadMasterData(); else location.reload();
   } catch (e) {
     hideLoading();
     document.getElementById('login-error').style.display = 'flex';
@@ -8304,8 +8319,8 @@ async function doLogout() {
   }
   setSessionId('');
   setIsAdmin(false);
-  applyAuthGating();
-  showToast('👋 ออกจากระบบแล้ว', 'info');
+  try { sessionStorage.clear(); } catch {}   // v16.38 — ล้างข้อมูลที่แคชไว้ในเครื่อง
+  location.reload();
 }
 // Background session verification (called on app focus + periodically)
 let _lastVerifyAt = 0;
@@ -9918,6 +9933,7 @@ async function loadMasterData() {
     console.log('[local-dev] skip loadMasterData');
     return;
   }
+  if (!isAuthed()) return;   // v16.38 — API ไม่ให้ข้อมูลถ้ายังไม่ล็อกอิน
   try {
     const [vehRes, custRes, drvRes, truckRes, incRes, expRes, qdRes] = await Promise.all([
       fetch('/api/get-data?type=vehicle').then(r => r.json()).catch(() => ({})),
@@ -9928,14 +9944,16 @@ async function loadMasterData() {
       fetch('/api/get-data?type=expense').then(r => r.json()).catch(() => ({})),
       fetch('/api/get-data?type=quickDefaults').then(r => r.json()).catch(() => ({}))
     ]);
-    _master.vehicles      = ((vehRes.data || {}).vehicle) || [];
-    _master.customers     = ((custRes.data || {}).customer) || [];
-    _master.drivers       = ((drvRes.data || {}).driver) || [];
-    _master.truckHistory  = ((truckRes.data || {}).truck) || [];
-    _master.incomeHistory = ((incRes.data || {}).income) || [];
-    _master.expenseHistory= ((expRes.data || {}).expense) || [];
+    // v16.38 — ตัวไหนโหลดไม่สำเร็จ ใช้ข้อมูลชุดเดิมต่อ (เดิมกลายเป็นว่าง → เลขเอกสาร/เลขรอบเริ่มนับ 1 ใหม่ได้)
+    const pick = (res, key, prev) => res.success ? ((res.data || {})[key] || []) : (prev || []);
+    _master.vehicles      = pick(vehRes,   'vehicle',  _master.vehicles);
+    _master.customers     = pick(custRes,  'customer', _master.customers);
+    _master.drivers       = pick(drvRes,   'driver',   _master.drivers);
+    _master.truckHistory  = pick(truckRes, 'truck',    _master.truckHistory);
+    _master.incomeHistory = pick(incRes,   'income',   _master.incomeHistory);
+    _master.expenseHistory= pick(expRes,   'expense',  _master.expenseHistory);
     // ⚡ Quick-entry defaults (latest QuickDefaults row, JSON payload)
-    try {
+    if (qdRes.success) try {
       const qdRows = ((qdRes.data || {}).quickDefaults) || [];
       _master.quickDefaults = qdRows.length && qdRows[qdRows.length-1].payload
         ? JSON.parse(qdRows[qdRows.length-1].payload) : {};
@@ -9945,7 +9963,7 @@ async function loadMasterData() {
     if (plateDl) plateDl.innerHTML = _master.vehicles.map(v => `<option value="${escAttr(v.plateNumber||'')}">`).join('');
     const custDl = document.getElementById('cust-dl');
     if (custDl) custDl.innerHTML = _master.customers.map(c => `<option value="${escAttr(c.customerName||c.name||'')}">`).join('');
-    _master._loaded = true;  // v14.75 — flag first load complete
+    if (truckRes.success && incRes.success && expRes.success) _master._loaded = true;  // v14.75 — flag first load complete
     try { refreshKpiChips(); } catch {}   // v15.94 — อัปเดต KPI สรุปสดบน header ทุกครั้งที่โหลด/รีเฟรช
   } catch (e) { console.warn('Master data load failed:', e); }
 }
@@ -15304,6 +15322,7 @@ async function loadSummary() {
   if (dateFrom > dateTo)    { showToast('วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด', 'warning'); return; }
 
   const cacheKey = `sum_${dateFrom}_${dateTo}`;
+  if (!isAuthed()) return;   // v16.38
   const placeholder = document.getElementById('sum-placeholder');
 
   // 1) Try cache first (instant render) — ยังไม่บล็อค UI
@@ -16920,7 +16939,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.37';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.38';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison

@@ -126,9 +126,12 @@ function buildMenuImageSVG() {
 </svg>`;
 }
 
+const { requireSession } = require('./_session');  // v16.38
+
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  if (!await requireSession(req, res, { admin: true })) return;  // เปลี่ยน/ดูการตั้งค่า LINE ได้ → แอดมินเท่านั้น
 
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
   if (!token) return res.status(500).json({ error: 'Missing LINE_CHANNEL_ACCESS_TOKEN' });

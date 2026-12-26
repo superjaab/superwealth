@@ -294,6 +294,8 @@ const MSG = {
   quickDefaults:'บันทึกค่าลงด่วนแล้ว'
 };
 
+const { requireSession } = require('./_session');  // v16.38
+
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -301,6 +303,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST')
     return res.status(405).json({ success:false, error:'Method not allowed' });
+  if (!await requireSession(req, res)) return;
 
   const sheetId = process.env.SHEET_ID;
   if (!sheetId) return res.status(500).json({ success:false, error:'Missing SHEET_ID' });

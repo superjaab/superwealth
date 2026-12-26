@@ -68,7 +68,10 @@ async function linePUT(path, token, body) {
   } catch (e) { return { status: 0, data: String(e.message || e) }; }
 }
 
+const { requireSession } = require('./_session');  // v16.38
+
 module.exports = async function handler(req, res) {
+  if (!await requireSession(req, res, { admin: true })) return;  // เปลี่ยน/ดูการตั้งค่า LINE ได้ → แอดมินเท่านั้น
   res.setHeader('Access-Control-Allow-Origin', '*');
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
 
