@@ -5325,7 +5325,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.41 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.42 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -13915,7 +13915,7 @@ function _expCalendarDoc() {
     const _seq = (typeof _pairSeqMap === 'function') ? _pairSeqMap() : null;
     const _units = (typeof _getTripPairs === 'function' ? _getTripPairs() : [])
       .map(grp => ({ grp, legs: grp.map(id => _byRowT[id]).filter(Boolean).sort((a, b) => grp.indexOf(a.rowId) - grp.indexOf(b.rowId)) }))
-      .filter(u => u.legs.length && _monthSet.has(u.legs.map(_tripMonth).find(Boolean)))   // v16.41 — คู่ข้ามเดือนนับในเดือนของขาไป (เดิมโผล่ทั้งสองเดือน)
+      .filter(u => u.legs.length && u.legs.some(t => _monthSet.has(_tripMonth(t))))   // ตารางนี้ = ยอดเต็มต่อคู่
       .map(u => { const rev = u.legs.reduce((s, t) => s + _revOf(t), 0); const exp = u.legs.reduce((s, t) => s + _expOf(t), 0); return { ...u, rev, exp, pf: rev - exp, pn: (typeof _pairNoOf === 'function') ? _pairNoOf(_seq, u.grp) : 0 }; })
       .sort((a, b) => a.pn - b.pn);
     if (_units.length) {
@@ -13925,7 +13925,7 @@ function _expCalendarDoc() {
         const a = u.legs[0], b = u.legs[u.legs.length - 1];
         const route = `${escHtml(a.origin || a.originCustomer || '-')} → ${escHtml(b.destination || b.customerName || '-')}`;
         const cross = u.legs.length >= 2 && String(a.pickupDate||'').slice(0,7) !== String(b.pickupDate||'').slice(0,7)
-          ? ` <span style="color:#7c3aed;font-size:9px;font-weight:700">ข้ามเดือน</span>` : '';
+          ? ` <span style="color:#7c3aed;font-size:9px;font-weight:700">ข้ามเดือน (ยอดเต็ม · ตารางรายเดือนแบ่งตามเดือน)</span>` : '';
         const pfc = u.pf > 0 ? '#047857' : (u.pf < 0 ? '#b91c1c' : '#475569');
         // แถวหัว = ยอดรวมของคู่ (ตัวหนา)
         const head = `<tr style="background:#eef4ff">
@@ -14034,18 +14034,18 @@ function _expCalendarDoc() {
       // v16.30 — โหมดจับคู่ไป-กลับ: รวมขาไป+ขากลับเป็นหน่วยเดียว แสดงตัวเลขรวมของรอบไป-กลับ
       const _pairOn = !!EXPORT_STATE.pairTrips;
       const _pairSeq= (_pairOn && typeof _pairSeqMap  === 'function') ? _pairSeqMap()  : null;
-      // v16.41 — คู่ข้ามเดือน: เดือนขาไปแสดงยอดรวมทั้งคู่ · เดือนขากลับเป็นแถวอ้างอิง ไม่นับซ้ำ
+      // v16.42 — คู่ข้ามเดือน: แต่ละเดือนได้ส่วนแบ่งของคู่ (ไป-กลับ = ครึ่งหนึ่ง)
       const units = _pairOn
-        ? _tripUnitsOf(ym, _expMaps).map(u => ({ trips: u.ref ? [u.here] : u.legs.map(l => l.t), grp: u.grp || [], ref: u.ref, home: u.home }))
-        : monthTrips.map(t => ({ trips: [t], grp: [] }));
+        ? _tripUnitsOf(ym, _expMaps).map(u => ({ trips: u.legs.map(l => l.t), grp: u.grp || [], cross: u.cross, rev: u.rev, exp: u.exp, here: u.here }))
+        : monthTrips.map(t => ({ trips: [t], grp: [], rev: _revOf(t), exp: _expOf(t), here: t }));
 
       let sumFreight = 0, sumExp = 0, sumProfit = 0;
       const trows = units.map(u => {
         const grp = u.grp, legs = u.trips;
         const a = legs[0], b = legs[legs.length - 1];
         const isPair = legs.length > 1;
-        const rev = u.ref ? 0 : legs.reduce((s, t) => s + _revOf(t), 0); sumFreight += rev;
-        const exp = u.ref ? 0 : legs.reduce((s, t) => s + _expOf(t), 0); sumExp += exp;
+        const rev = u.rev; sumFreight += rev;
+        const exp = u.exp; sumExp += exp;
         const pf  = rev - exp; sumProfit += pf;
         const pfColor = pf > 0 ? '#047857' : (pf < 0 ? '#b91c1c' : '#475569');
         const allPaid = legs.every(t => (t.paymentStatus || 'ค้างจ่าย') === 'จ่ายแล้ว');
@@ -14055,11 +14055,7 @@ function _expCalendarDoc() {
         let roundCell;
         if (isPair) {   // แถวรวมทั้งคู่
           const pn = (typeof _pairNoOf === 'function') ? _pairNoOf(_pairSeq, grp) : 0;
-          roundCell = `🔄 #${pn || '–'}<div style="font-size:9px;font-weight:600;color:#7c3aed;white-space:nowrap">ไป#${escHtml(String(a.tripRound||'-'))}→กลับ#${escHtml(String(b.tripRound||'-'))}</div>`;
-        } else if (_pairOn && grp.length >= 2) {   // คู่กันแต่อีกขาตกอยู่คนละเดือน
-          const pn = (typeof _pairNoOf === 'function') ? _pairNoOf(_pairSeq, grp) : 0;
-          const isGo = grp[0] === a.rowId;
-          roundCell = `🔄 #${pn || '–'}<div style="font-size:9px;font-weight:600;color:#7c3aed;white-space:nowrap">${isGo ? 'ขาไป' : 'ขากลับ'}#${escHtml(String(a.tripRound||'-'))}${u.ref ? '<br>นับใน ' + _thMonth(u.home) : ''}</div>`;
+          roundCell = `🔄 #${pn || '–'}<div style="font-size:9px;font-weight:600;color:#7c3aed;white-space:nowrap">ไป#${escHtml(String(a.tripRound||'-'))}→กลับ#${escHtml(String(b.tripRound||'-'))}${u.cross ? '<br>ข้ามเดือน แบ่งยอด' : ''}</div>`;
         } else {
           roundCell = escHtml(String(a.tripRound || '-'));
         }
@@ -14069,13 +14065,13 @@ function _expCalendarDoc() {
         const route = `${escHtml(a.origin || '-')} → ${escHtml(b.destination || '-')}`;
         return `<tr>
           <td style="text-align:center;font-weight:800">${roundCell}</td>
-          <td>${fmtDate(a.pickupDate||a.jobDate)}</td>
+          <td>${fmtDate(u.here.pickupDate||u.here.jobDate)}</td>
           <td>${escHtml(a.plateNumber||'-')}</td>
           <td>${cust}</td>
           <td>${route}</td>
           <td class="num">${rev ? _b0(rev) : '-'}</td>
           <td class="num">${exp ? _b0(exp) : '-'}</td>
-          <td class="num" style="color:${pfColor};font-weight:700">${u.ref ? '-' : _fmtPf(pf)}</td>
+          <td class="num" style="color:${pfColor};font-weight:700">${_fmtPf(pf)}</td>
           <td style="text-align:center;color:${stColor};font-weight:700">${st}</td>
         </tr>`;
       });
@@ -15758,7 +15754,8 @@ function _tripExpenseByTrip() {
 }
 function _tripMonth(t) { return String(t.pickupDate || t.jobDate || '').slice(0, 7); }
 // v16.41 — หน่วยคิดกำไรของเดือน: เที่ยวเดี่ยว หรือคู่ไป-กลับ "ทั้งคู่" (ใช้ร่วมกัน: หน้าต่างกำไรรายเที่ยว / กราฟ / รายงาน)
-//   คู่ข้ามเดือน (หรือข้ามปี) นับครบทั้งคู่ครั้งเดียวในเดือนของขาไป · เดือนของขากลับได้แถวอ้างอิง ref ที่ไม่นับยอด
+// v16.42 — คู่ข้ามเดือน (หรือข้ามปี): รายรับ/รายจ่ายรวมของคู่ เฉลี่ยเท่ากันทุกขา แล้วลงเดือนของแต่ละขา (ไป-กลับ = เดือนละครึ่ง)
+//   rev/exp = ส่วนของเดือนนี้ · fullRev/fullExp = ยอดเต็มทั้งคู่
 function _tripUnitsOf(ym, expMap) {
   const all = _master.truckHistory || [], byRow = _tripLookup().byRow;
   expMap = expMap || _tripExpenseByTrip();
@@ -15772,12 +15769,10 @@ function _tripUnitsOf(ym, expMap) {
       if (grp && seen.has(grp)) return;
       if (grp) seen.add(grp);
       const legs = (grp ? grp.map(id => byRow[id]) : [t]).map(x => ({ t: x, rev: _tripRevenue(x), exp: expOf(x) }));
-      const home = grp ? (legs.map(l => _tripMonth(l.t)).find(Boolean) || ym) : ym;
-      units.push({
-        grp, legs, home, ref: home !== ym, here: t,
-        cross: legs.some(l => _tripMonth(l.t) !== home),
-        rev: legs.reduce((s, l) => s + l.rev, 0), exp: legs.reduce((s, l) => s + l.exp, 0)
-      });
+      const dated = legs.filter(l => _tripMonth(l.t)).length;
+      const share = legs.filter(l => _tripMonth(l.t) === ym).length / dated;
+      const fullRev = legs.reduce((s, l) => s + l.rev, 0), fullExp = legs.reduce((s, l) => s + l.exp, 0);
+      units.push({ grp, legs, here: t, cross: share < 1, share, fullRev, fullExp, rev: fullRev * share, exp: fullExp * share });
     });
   return units;
 }
@@ -15810,18 +15805,14 @@ function _pnlRender() {
   const monthKey = _pnlState.month, lab = _pnlState.lab;
   const fmtB = n => '฿' + Math.round(Math.abs(n)).toLocaleString('th-TH');
   const _pairSeq = _pairSeqMap();   // v16.23 — เลขลำดับคู่ไป-กลับ (#1, #2, ...) ให้ตรงกับรายการเที่ยวรถ
-  const units = _tripUnitsOf(monthKey), counted = units.filter(u => !u.ref);
-  const totProfit = counted.reduce((s, u) => s + u.rev - u.exp, 0);
+  const units = _tripUnitsOf(monthKey);
+  const totProfit = units.reduce((s, u) => s + u.rev - u.exp, 0);
   const money = n => (n >= 0 ? '+' : '−') + fmtB(n);
   const rowsHtml = units.map(u => {
     const pf = u.rev - u.exp, first = u.legs[0].t, last = u.legs[u.legs.length - 1].t;
     const no = t => '#' + escHtml(String(t.tripRound || '-'));
     const rt = u.grp ? `RT #${_pairNoOf(_pairSeq, u.grp) || '–'}` : '';
     const go = `onclick="goToRecord('truck','${escAttr(u.here.rowId || '')}')" title="แตะเพื่อไปที่รายการเที่ยวรถ"`;
-    if (u.ref) return `<div ${go} data-pnl="ref" style="padding:10px 4px;border-bottom:1px solid #f1f5f9;cursor:pointer;color:#64748b">
-      <div style="font-weight:700;font-size:.9rem">🔗 ${rt} · ขากลับ ${no(u.here)} · ${escHtml(u.here.plateNumber || '')}</div>
-      <div style="font-size:.8rem;margin-top:1px">คู่ข้ามเดือน นับรวมกับขาไป ${no(first)} ใน ${_thMonth(u.home)} แล้ว ไม่นับซ้ำในเดือนนี้</div>
-    </div>`;
     const title = u.grp ? `${rt} · ขาไป ${no(first)} → ขากลับ ${no(last)}` : 'รอบ ' + no(first);
     const o = first.origin || first.originCustomer || '', d = last.destination || last.customerName || '';
     const route = (o || d) ? `${o || '-'} → ${d || '-'}` : '';
@@ -15832,6 +15823,7 @@ function _pnlRender() {
         <div style="font-weight:800;color:#1e293b;font-size:.95rem">🔄 ${title}${u.cross ? ' <span style="color:#7c3aed;font-size:.72rem;font-weight:700">🔗 ข้ามเดือน</span>' : ''} · ${escHtml(first.plateNumber || '')}</div>
         ${route ? `<div style="font-size:.8rem;color:#64748b;margin-top:1px">📍 ${escHtml(route)}</div>` : ''}
         <div style="font-size:.82rem;margin-top:3px;color:#475569">รับ <b style="color:#16a34a">+${fmtB(u.rev)}</b> · จ่าย <b style="color:#dc2626">−${fmtB(u.exp)}</b></div>
+        ${u.cross ? `<div style="font-size:.76rem;color:#7c3aed;margin-top:3px;font-weight:700">แบ่งมาเดือนนี้ ${u.share === 0.5 ? 'ครึ่งหนึ่ง' : Math.round(u.share * 100) + '%'} ของทั้งคู่ (<span style="white-space:nowrap">รับ ${fmtB(u.fullRev)}</span> · <span style="white-space:nowrap">จ่าย ${fmtB(u.fullExp)}</span> · <span style="white-space:nowrap">กำไร ${money(u.fullRev - u.fullExp)}</span>)</div>` : ''}
         ${legsHtml}
       </div>
       <div style="flex:0 0 auto;text-align:right">
@@ -15843,10 +15835,10 @@ function _pnlRender() {
   }).join('');
 
   // v16.14 — หน้าสรุปอ่านอย่างเดียว · จับคู่ไป-กลับทำที่ "รายการเที่ยวรถ" เท่านั้น
-  const hint = `<div style="font-size:.78rem;color:#94a3b8;padding:2px 4px 10px">💡 แตะแถวเพื่อเปิดเที่ยวนั้นในรายการเที่ยวรถ · จับคู่ขาไป-กลับได้ที่หน้านั้น (คู่ที่จับไว้จะรวมยอดให้ที่นี่อัตโนมัติ · คู่ข้ามเดือนนับทั้งคู่ในเดือนของขาไป)</div>`;
+  const hint = `<div style="font-size:.78rem;color:#94a3b8;padding:2px 4px 10px">💡 แตะแถวเพื่อเปิดเที่ยวนั้นในรายการเที่ยวรถ · จับคู่ขาไป-กลับได้ที่หน้านั้น (คู่ที่จับไว้จะรวมยอดให้ที่นี่อัตโนมัติ · คู่ข้ามเดือนแบ่งยอดเดือนละครึ่ง)</div>`;
   document.getElementById('drill-title').textContent = `🚚 กำไรรายเที่ยว · ${lab}`;
   document.getElementById('drill-body').innerHTML = hint + (rowsHtml || '<div style="text-align:center;color:#94a3b8;padding:28px">📭 ไม่มีเที่ยวในเดือนนี้</div>');
-  document.getElementById('drill-total').innerHTML = `${counted.length} รายการ (คู่ไป-กลับนับเป็น 1) · รวมกำไร <b style="color:${totProfit >= 0 ? '#16a34a' : '#dc2626'}">${totProfit >= 0 ? '+' : '−'}${fmtB(totProfit)}</b>`;
+  document.getElementById('drill-total').innerHTML = `${units.length} รายการ (คู่ไป-กลับนับเป็น 1) · รวมกำไร <b style="color:${totProfit >= 0 ? '#16a34a' : '#dc2626'}">${totProfit >= 0 ? '+' : '−'}${fmtB(totProfit)}</b>`;
   document.getElementById('drill-modal').style.display = 'flex';
 }
 // v15.71 — ไปที่รายการในลิสต์ (สลับแท็บ → list view → เลื่อนหา + ไฮไลต์) เผื่อ list ยังโหลดไม่เสร็จก็ลองซ้ำ
@@ -16227,10 +16219,10 @@ function renderTripBarChart(income, expense, truck, dateFrom, dateTo) {
   const end = new Date(dateTo.slice(0,7) + '-01');
   while (d <= end) { months.push(d.toISOString().slice(0,7)); d.setMonth(d.getMonth() + 1); }
 
-  // v16.41 — ยอดแต่ละเดือน = ผลรวมของหน้าต่าง "กำไรรายเที่ยว" เดือนนั้นพอดี (คู่ข้ามเดือนนับในเดือนของขาไป)
+  // v16.41 — ยอดแต่ละเดือน = ผลรวมของหน้าต่าง "กำไรรายเที่ยว" เดือนนั้นพอดี (คู่ข้ามเดือนแบ่งเดือนละครึ่ง)
   const incByMonth = {}, expByMonth = {}, expMap = _tripExpenseByTrip();
   months.forEach(m => {
-    const us = _tripUnitsOf(m, expMap).filter(u => !u.ref);
+    const us = _tripUnitsOf(m, expMap);
     incByMonth[m] = us.reduce((s, u) => s + u.rev, 0);
     expByMonth[m] = us.reduce((s, u) => s + u.exp, 0);
   });
@@ -17075,7 +17067,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.41';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.42';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
