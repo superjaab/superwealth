@@ -10,6 +10,7 @@
  */
 
 const { requireSession } = require('./_session');  // v16.38
+const { fromRef, findMemo, printedTime } = require('./_slip');  // v16.44
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -29,25 +30,28 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ success: false, error: 'Missing base64' });
 
   try {
-    // ลองทั้ง Engine 2 (แม่นกว่า) และ Engine 1 (รองรับภาพได้หลายแบบ)
-    const engines = ['2', '1'];
-    let lastError = '';
+    // v16.44 — Engine 1 ถูกผู้ให้บริการยกเลิกแล้ว → ตัวสำรองใช้ Engine 3 (อ่านไทยละเอียดกว่า แต่ช้า/โควตาน้อย)
+    //   ใช้เมื่อ Engine 2 อ่านไม่ได้ หรืออ่านสลิปแล้วไม่พบวันที่
+    const engines = ['2', '3'];
+    let lastError = '', first = null;
 
     for (const engine of engines) {
-      const resp = await fetch('https://api.ocr.space/parse/image', {
+      let resp;
+      try { resp = await fetch('https://api.ocr.space/parse/image', {
         method: 'POST',
+        signal: AbortSignal.timeout(first ? 10000 : 18000),
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
           apikey:            apiKey,
           base64Image:       `data:${mimeType};base64,${base64}`,
-          language:          'tha',
+          language:          engine === '3' ? 'auto' : 'tha',
           OCREngine:         engine,
           isTable:           'false',
           scale:             'true',
           detectOrientation: 'true',
           isCreateSearchablePdf: 'false'
         })
-      });
+      }); } catch (fe) { lastError = `Engine${engine}: ${fe.message}`; continue; }
 
       let json;
       try { json = await resp.json(); }
@@ -108,14 +112,15 @@ module.exports = async function handler(req, res) {
       const text = (result.ParsedText || '').trim();
       if (!text) { lastError = `Engine${engine}: ข้อความว่าง`; continue; }
 
-      // สำเร็จ!
-      return res.json({
-        success: true,
-        text,
-        engine,           // บอกว่าใช้ engine ไหน
-        parsed: parseOCR(text)
-      });
+      const out = { success: true, text, engine, parsed: parseOCR(text) };
+      if (first) {   // รอบสอง: เติมเฉพาะช่องที่รอบแรกหาไม่เจอ
+        ['date', 'time', 'memo'].forEach(k => { if (!first.parsed[k] && out.parsed[k]) first.parsed[k] = out.parsed[k]; });
+        return res.json(first);
+      }
+      if (out.parsed.date || !/โอน|สลิป|พร้อมเพย์|transfer/i.test(text)) return res.json(out);
+      first = out;
     }
+    if (first) return res.json(first);
 
     // ทั้ง 2 engine ล้มเหลว
     return res.json({ success: false, error: `อ่านภาพไม่ได้ทั้ง 2 engine: ${lastError}` });
@@ -127,8 +132,11 @@ module.exports = async function handler(req, res) {
 
 // ─── OCR parser — แยกข้อมูลจากข้อความดิบ ─────────────────
 
-function parseOCR(text) {
+function parseOCR(text, now = new Date()) {
   const r = {};
+  const { memo, rest } = findMemo(text);   // v16.44
+  if (memo) r.memo = memo;
+  const ref = fromRef(rest, now);
 
   // ทะเบียนรถ — ค้นหาจาก keyword ก่อน แล้วค่อย fallback pattern ทั่วไป
   const plateByKeyword = text.match(/(?:ทะเบียนรถ|ทะเบียน|Truck\s*Reg(?:istration)?(?:\s*No\.?)?)\s*[:\s]\s*([ก-ฮ]{1,3}[\d]{1,2}[-\s]\d{3,4}|\d{1,2}[-\s]\d{3,4}\s*[ก-ฮ]{1,3}|[ก-ฮ]{1,3}\s*\d{4})/i);
@@ -156,15 +164,17 @@ function parseOCR(text) {
   };
   // (1) ชื่อเดือนไทย — เต็ม/ย่อ, มี/ไม่มีจุด (เรียงเฉพาะเจาะจงก่อน), ปี 2 หรือ 4 หลัก
   const TH_MON_RE = '(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม|มี\\.?ค\\.?|เม\\.?ย\\.?|มิ\\.?ย\\.?|ม\\.?ค\\.?|ก\\.?พ\\.?|พ\\.?ค\\.?|ก\\.?ค\\.?|ส\\.?ค\\.?|ก\\.?ย\\.?|ต\\.?ค\\.?|พ\\.?ย\\.?|ธ\\.?ค\\.?)';
-  const thDt = text.match(new RegExp('(\\d{1,2})\\s*' + TH_MON_RE + '\\s*\\.?\\s*(\\d{2,4})'));
+  const thSrc = '(\\d{1,2})\\s*' + TH_MON_RE + '\\s*\\.?\\s*(\\d{2,4})';
+  // วันที่ที่มีเวลา "… น." ต่อท้ายคือวันโอนบนสลิป (กันไปหยิบวันที่ของแถบบนจอมือถือ)
+  const thDt = rest.match(new RegExp(thSrc + '\\s*,?\\s*\\d{1,2}[:.]\\d{2}\\s*น')) || rest.match(new RegExp(thSrc));
   // (3) ชื่อเดือนอังกฤษ
   const EN_MON_RE = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
-  const enDt1 = text.match(new RegExp('(\\d{1,2})[\\s-]+' + EN_MON_RE + '[\\s,-]+(\\d{2,4})', 'i'));   // 14 May 2025
-  const enDt2 = enDt1 ? null : text.match(new RegExp(EN_MON_RE + '[\\s.]+(\\d{1,2})(?:st|nd|rd|th)?[\\s,]+(\\d{2,4})', 'i')); // May 14, 2025
+  const enDt1 = rest.match(new RegExp('(\\d{1,2})[\\s-]+' + EN_MON_RE + '[\\s,-]+(\\d{2,4})', 'i'));   // 14 May 2025
+  const enDt2 = enDt1 ? null : rest.match(new RegExp(EN_MON_RE + '[\\s.]+(\\d{1,2})(?:st|nd|rd|th)?[\\s,]+(\\d{2,4})', 'i')); // May 14, 2025
   // (2) รูปแบบกล่อง "วันที่ 6 เดือน 5 พ.ศ. 69"
-  const boxDt = text.match(/วันที่\s*(\d{1,2})\s*เดือน\s*(\d{1,2})\s*(?:พ\.ศ\.)?\s*(\d{2,4})/);
+  const boxDt = rest.match(/วันที่\s*(\d{1,2})\s*เดือน\s*(\d{1,2})\s*(?:พ\.ศ\.)?\s*(\d{2,4})/);
   // (4) ตัวเลขล้วน dd/mm/yy(yy)
-  const numDt = text.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?:\s+\d{1,2}:\d{2})?/);
+  const numDt = rest.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?:\s+\d{1,2}:\d{2})?/);
 
   if (thDt) {
     const mm = TH_MON_NUM[thDt[2].replace(/[.\s]/g, '')] || TH_MON_NUM[thDt[2]] || 1;
@@ -176,6 +186,8 @@ function parseOCR(text) {
     r.date = `${_toAD(m[3], false)}-${String(mm).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
   } else if (boxDt) {
     r.date = `${_toAD(boxDt[3], true)}-${String(boxDt[2]).padStart(2,'0')}-${String(boxDt[1]).padStart(2,'0')}`;
+  } else if (ref.date) {
+    r.date = ref.date;   // v16.44 — เดือนบนสลิปอ่านเพี้ยน → ใช้วันจากรหัสอ้างอิง
   } else if (numDt) {
     // v15.64 — ปี 2 หลักของสลิปไทยมักเป็น พ.ศ. (68 = 2568 = 2025) → ใช้เกณฑ์เดียวกับเดือนไทย
     // (เดิม <70 → 20xx ทำให้ 68/69 กลายเป็น 2068/2069 และไม่ตรงกับสาขาเดือนไทย)
@@ -190,6 +202,7 @@ function parseOCR(text) {
                dt.getFullYear() === p[0] && dt.getMonth() === p[1] - 1 && dt.getDate() === p[2];
     if (!ok) delete r.date;
   }
+  if (!r.date && ref.date) r.date = ref.date;
 
   // เวลา — รองรับ HH:MM และ HH.MM (รูปแบบไทย "22.43 น." ก็รับ)
   const timePatterns = [
@@ -198,8 +211,10 @@ function parseOCR(text) {
     /(?:\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})\s+(\d{1,2}):(\d{2})/,  // "01/05/26 14:30"
     /^\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*$/m                 // บรรทัดที่มีแค่ "14:30" (เช่น สลิป)
   ];
-  for (const p of timePatterns) {
-    const m = text.match(p);
+  const slipTime = printedTime(rest) || ref.time;   // v16.44
+  if (slipTime) r.time = slipTime;
+  else for (const p of timePatterns) {
+    const m = rest.match(p);
     if (m) {
       const hh = String(m[1]).padStart(2, '0');
       const mm = String(m[2]).padStart(2, '0');
@@ -306,3 +321,4 @@ function parseOCR(text) {
 
   return r;
 }
+module.exports.parseOCR = parseOCR;
