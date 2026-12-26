@@ -5,7 +5,7 @@
  */
 const { google } = require('googleapis');
 const { appendActivityLog } = require('./_logger');  // v15.44 — audit log
-const { keepText, incomeTripFields } = require('./_sheetText');
+const { keepText, incomeTripFields, whtFields } = require('./_sheetText');
 
 // v14.63 — Safe imageUrls serializer: ALWAYS produces a single-encoded JSON array string
 // Prevents the "\"[]\"" double-stringify bug when input is already a JSON string.
@@ -96,7 +96,7 @@ const CONFIGS = {
     headers: ['timestamp','incomeDate','incomeTime','docNumber','customerName',
       'incomeItem','amount','paymentMethod','remark','imageUrls','ocrText','userAgent','rowId',
       'linkedTripRowId','linkedTripRound','🖼 รูป1','🖼 รูป2','🖼 รูป3','🖼 รูป4',
-      'linkedTrips'],  // v16.35 — ต่อท้ายเสมอ ห้ามแทรกกลาง (คอลัมน์เดิมต้องไม่ขยับ)
+      'linkedTrips','whtRate','whtAmount'],  // v16.35 — ต่อท้ายเสมอ ห้ามแทรกกลาง (คอลัมน์เดิมต้องไม่ขยับ)
     data: (d, now, id) => ({
       timestamp: now,
       incomeDate: d.incomeDate||'', incomeTime: d.incomeTime||'',
@@ -106,7 +106,8 @@ const CONFIGS = {
       imageUrls: _safeImageUrlsJson(d.imageUrls), ocrText: d.ocrText||'', userAgent: d.userAgent||'',
       rowId: id,
       linkedTripRowId: d.linkedTripRowId||'', linkedTripRound: +d.linkedTripRound||0,
-      linkedTrips: incomeTripFields(d).linkedTrips || ''
+      linkedTrips: incomeTripFields(d).linkedTrips || '',
+      ...whtFields(d)  // v16.46 — หัก ณ ที่จ่าย (amount = ยอดรับจริงหลังหัก)
     })
   },
   expense: {

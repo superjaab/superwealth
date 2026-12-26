@@ -5,7 +5,7 @@
  */
 const { google } = require('googleapis');
 const { appendActivityLog } = require('./_logger');  // v15.44 — audit log
-const { keepText, incomeTripFields } = require('./_sheetText');
+const { keepText, incomeTripFields, whtFields } = require('./_sheetText');
 
 // v15.33 — keep only short http(s) URLs (drop base64 → avoids 50k-char cell error)
 function _safeImgs(v) {
@@ -74,7 +74,8 @@ const CONFIGS = {
       rowId: id,
       linkedTripRowId: d.linkedTripRowId||'', linkedTripRound: +d.linkedTripRound||0,
       // v16.35 — ไม่ได้ส่งมา (เช่น หน้าเว็บเวอร์ชันเก่าที่ยังเปิดค้าง) → undefined = คงค่าเดิมในชีต
-      linkedTrips: incomeTripFields(d).linkedTrips
+      linkedTrips: incomeTripFields(d).linkedTrips,
+      ...whtFields(d)  // v16.46 — ไม่ได้ส่งมา = คงค่าเดิม
     })
   },
   expense: {

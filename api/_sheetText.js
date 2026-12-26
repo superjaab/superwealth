@@ -23,7 +23,8 @@ function parseTrips(v) {
   if (!Array.isArray(arr)) return [];
   return arr
     .filter(x => x && x.rowId && +x.amount > 0)
-    .map(x => ({ rowId: String(x.rowId), round: +x.round || 0, amount: +x.amount, customer: String(x.customer || '').trim() }));
+    .map(x => ({ rowId: String(x.rowId), round: +x.round || 0, amount: +x.amount, customer: String(x.customer || '').trim(),
+      ...(+x.gross > 0 ? { gross: +x.gross } : {}) }));   // v16.46 — ยอดเต็มของรอบก่อนหัก ณ ที่จ่าย
 }
 
 // "A รอบ 3, 4, B รอบ 5" — ลูกค้าเดียวกันรวมเลขรอบไว้ด้วยกัน
@@ -63,4 +64,11 @@ function incomeTripFields(d) {
   return { customerName, linkedTrips };
 }
 
-module.exports = { keepText, fixPhone, PHONE_COLS, baseCustomer, incomeTripFields };
+// v16.46 — ภาษีหัก ณ ที่จ่าย: '' = ไม่หัก · undefined = หน้าเว็บเวอร์ชันเก่าไม่ได้ส่งมา (update คงค่าเดิม)
+function whtFields(d) {
+  if (d.whtRate === undefined) return { whtRate: undefined, whtAmount: undefined };
+  const rate = +d.whtRate, tax = +d.whtAmount;
+  return rate > 0 && rate < 100 && tax > 0 ? { whtRate: rate, whtAmount: tax } : { whtRate: '', whtAmount: '' };
+}
+
+module.exports = { whtFields, keepText, fixPhone, PHONE_COLS, baseCustomer, incomeTripFields };

@@ -1542,6 +1542,14 @@
     #i-trip-list.multi .inc-trip-refresh { display:none }
     .inc-trip-add { width:100%; padding:10px; border:1.5px dashed #86efac; border-radius:8px; background:#f0fdf4; color:#15803d; font-weight:700; font-size:.82rem; font-family:inherit; cursor:pointer }
     .inc-trip-sum { margin-top:6px; padding:8px 10px; border-radius:8px; font-size:.8rem; font-weight:700; font-variant-numeric:tabular-nums; background:#f0fdf4; color:#15803d }
+    .wht-box { margin:-2px 0 12px; padding:10px 12px; border-radius:10px; background:#f0f9ff; border:1px solid #bae6fd; color:#0c4a6e; font-size:.86rem; font-variant-numeric:tabular-nums }
+    .wht-box .wht-line { display:flex; justify-content:space-between; gap:12px; padding:2px 0 }
+    .wht-box .wht-net { font-weight:800; border-top:1px solid #bae6fd; margin-top:4px; padding-top:6px }
+    .wht-box button { margin-top:8px; padding:9px 12px; min-height:40px; width:100%; border-radius:8px; border:1px solid #7dd3fc; background:#fff; color:#0369a1; font:inherit; font-weight:700; cursor:pointer }
+    .wht-box .wht-note { margin-top:6px; font-size:.78rem }
+    body.dark .wht-box { background:rgba(14,165,233,.12); border-color:rgba(125,211,252,.3); color:#bae6fd }
+    body.dark .wht-box .wht-net { border-color:rgba(125,211,252,.3) }
+    body.dark .wht-box button { background:rgba(14,165,233,.15); border-color:rgba(125,211,252,.4); color:#e0f2fe }
     .inc-trip-sum.under { background:#fffbeb; color:#b45309 }
     .inc-trip-sum.over { background:#fef2f2; color:#b91c1c }
     .sw-record-details .inc-parts .exp-cat-item { background:#f0fdf4; border-color:#bbf7d0 }
@@ -5325,7 +5333,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.45 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.46 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -5610,6 +5618,17 @@
           </select>
         </div>
       </div>
+      <div class="form-row">
+        <label for="i-whtRate">ภาษีหัก ณ ที่จ่าย</label>
+        <select id="i-whtRate" onchange="_onWhtRate()">
+          <option value="" selected>ไม่หัก</option>
+          <option value="1">หัก 1% (ค่าขนส่ง)</option>
+          <option value="2">หัก 2%</option>
+          <option value="3">หัก 3%</option>
+          <option value="5">หัก 5%</option>
+        </select>
+      </div>
+      <div id="i-wht-box" class="wht-box" role="status" style="display:none"></div>
       <div class="form-row">
         <label>หมายเหตุ</label>
         <textarea id="i-remark" placeholder="หมายเหตุ..." rows="2"></textarea>
@@ -10243,20 +10262,27 @@ function _removeIncTrip(btn) {
 function _resetIncTrips() {
   _incTripLines().slice(1).forEach(l => l.remove());
   document.getElementById('i-tripAmt0').value = '';
-  delete document.getElementById('i-amount').dataset.autoVal;
+  ['autoVal', 'net', 'netShown'].forEach(k => delete document.getElementById('i-amount').dataset[k]);
   _updateIncTrips();
 }
 function _prefillIncTrips(record) {
   _resetIncTrips();
   const first = document.getElementById('i-linkedTrip');
-  const al = _incomeAllocs(record);
+  const al = _incomeAllocs(record), rate = +record.whtRate || 0, tax = +record.whtAmount || 0;
+  // v16.46 — ชีตเก็บยอดรับจริง → ฟอร์มแสดงยอดเต็มก่อนหัก
+  const rateSel = document.getElementById('i-whtRate');
+  if (rate && ![...rateSel.options].some(o => +o.value === rate)) rateSel.add(new Option(`หัก ${rate}%`, rate));
+  rateSel.value = rate && tax ? String(rate) : '';
+  if (rate && tax) document.getElementById('i-amount').value = formatMoneyDisplay(String(_money2((parseFloat(record.amount) || 0) + tax)));
+  _renderWht();
+  const full = x => rate && tax ? (+x.gross || _whtGross(+x.amount, rate)) : x.amount;
   if (!al.length) {
     if (record.linkedTripRowId) _setIncTripSel(first, record.linkedTripRowId, record.linkedTripRound);
     return;
   }
   _setIncTripSel(first, al[0].rowId, al[0].round);
-  document.getElementById('i-tripAmt0').value = formatMoneyDisplay(String(al[0].amount));
-  al.slice(1).forEach(x => addIncomeTrip(x.rowId, x.round, x.amount));
+  document.getElementById('i-tripAmt0').value = formatMoneyDisplay(String(full(al[0])));
+  al.slice(1).forEach(x => addIncomeTrip(x.rowId, x.round, full(x)));
   _updateIncTrips();
 }
 function _incTripRows() {
@@ -10276,7 +10302,7 @@ function _updateIncTrips() {
   const rows = _incTripRows(), multi = rows.length > 1;
   list.classList.toggle('multi', multi);
   box.style.display = multi ? '' : 'none';
-  if (!multi) { document.getElementById('i-tripAmt0').value = ''; return; }
+  if (!multi) { document.getElementById('i-tripAmt0').value = ''; _renderWht(); return; }
   const sum = _money2(rows.reduce((s, r) => s + r.amount, 0));
   const amtEl = document.getElementById('i-amount');
   // ยอดรวมที่ผู้ใช้ยังไม่ได้พิมพ์เอง → ให้เท่าผลรวมของทุกรอบ
@@ -10289,6 +10315,78 @@ function _updateIncTrips() {
   box.className = 'inc-trip-sum' + (left > 0 ? ' under' : left < 0 ? ' over' : '');
   box.textContent = `แบ่งแล้ว ${fmtBaht(sum)} จาก ${fmtBaht(total)} · `
     + (left > 0 ? `เหลือ ${fmtBaht(left)}` : left < 0 ? `เกิน ${fmtBaht(-left)}` : 'ครบพอดี');
+  _renderWht();
+}
+// ═══ v16.46 — ภาษีหัก ณ ที่จ่าย ═══
+// ในฟอร์ม: i-amount และยอดแต่ละรอบ = ยอดเต็มก่อนหัก · ในชีต: amount/linkedTrips = ยอดรับจริงหลังหัก
+// (ตรงกับเงินเข้าบัญชี รายงานทุกหน้าจึงใช้ได้เหมือนเดิม) + whtRate, whtAmount เก็บยอดภาษี
+function _moneyVal(id) { return _money2(parseFloat(document.getElementById(id).value.replace(/,/g, '')) || 0); }
+function _whtRate() { return +document.getElementById('i-whtRate').value || 0; }
+function _whtTax(gross, rate) { return Math.round(gross * rate) / 100; }
+// ยอดรับจริง → ยอดเต็ม (ปัดเศษให้หักแล้วได้ยอดรับจริงพอดี)
+function _whtGross(net, rate) {
+  const g = net / (1 - rate / 100), c = _money2(g);
+  return [Math.round(g), c, _money2(c - .01), _money2(c + .01)].find(x => _money2(x - _whtTax(x, rate)) === net) || c;
+}
+// ใส่ยอดใหม่ + ถ้ายอดแต่ละรอบรวมกันเท่ายอดเดิมพอดี ปรับยอดแต่ละรอบตามสัดส่วน
+function _setIncAmount(val) {
+  const el = document.getElementById('i-amount'), old = _moneyVal('i-amount'), rows = _incTripRows();
+  if (rows.length > 1 && old > 0 && _money2(rows.reduce((s, r) => s + r.amount, 0)) === old) {
+    const parts = _splitMoney(rows.map(r => r.amount), val);
+    _incTripLines().forEach((l, i) => { l.querySelector('input').value = formatMoneyDisplay(String(parts[i])); });
+  }
+  el.value = formatMoneyDisplay(String(val));
+}
+function _splitMoney(amts, total) {   // แบ่ง total ตามสัดส่วน เศษสตางค์ลงแถวสุดท้าย
+  const sum = amts.reduce((s, a) => s + a, 0);
+  const out = amts.map(a => _money2(a * total / sum));
+  out[out.length - 1] = _money2(total - out.slice(0, -1).reduce((s, a) => s + a, 0));
+  return out;
+}
+// ช่องจำนวนเงินมาจากยอดรับจริง (สลิป/กดปุ่ม) และผู้ใช้ยังไม่ได้พิมพ์ทับ → คืนยอดรับจริงนั้น
+function _whtKnownNet() {
+  const el = document.getElementById('i-amount');
+  return el.dataset.net && el.value === el.dataset.netShown ? +el.dataset.net : 0;
+}
+function _whtFromNet(net) {
+  const el = document.getElementById('i-amount'), rate = _whtRate();
+  _setIncAmount(rate ? _whtGross(net, rate) : net);
+  el.dataset.net = net;
+  el.dataset.netShown = el.value;
+  _updateIncTrips();
+}
+function _onWhtRate() {
+  const net = _whtKnownNet();
+  if (net) _whtFromNet(net); else _renderWht();
+}
+function _whtSlipFilled(amount) {   // เรียกหลังเติมจากสลิป — ยอดในสลิปคือยอดที่หักภาษีแล้ว
+  const el = document.getElementById('i-amount');
+  if (+amount > 0 && el.value === String(amount)) _whtFromNet(_money2(+amount));
+}
+function _renderWht() {
+  const box = document.getElementById('i-wht-box');
+  if (!box) return;
+  const rate = _whtRate(), gross = _moneyVal('i-amount');
+  box.style.display = rate && gross ? '' : 'none';
+  if (!rate || !gross) { box.innerHTML = ''; return; }
+  const tax = _whtTax(gross, rate);
+  box.innerHTML = `<div class="wht-line"><span>ยอดเต็มก่อนหัก</span><span>${fmtBaht(gross)}</span></div>
+    <div class="wht-line"><span>หัก ณ ที่จ่าย ${rate}%</span><span>−${fmtBaht(tax)}</span></div>
+    <div class="wht-line wht-net"><span>รับจริง (บันทึกเป็นรายรับ)</span><span>${fmtBaht(_money2(gross - tax))}</span></div>`
+    + (_whtKnownNet() ? '<div class="wht-note">คิดยอดเต็มย้อนกลับจากยอดที่โอนเข้าจริงแล้ว</div>'
+      : `<button type="button" onclick="_whtFromNet(_moneyVal('i-amount'))">${fmtBaht(gross)} คือยอดโอนเข้าจริง? กดเพื่อคิดยอดเต็มให้</button>`);
+}
+// แปลงยอดในฟอร์ม (ยอดเต็ม) → ค่าที่บันทึก (ยอดรับจริง)
+function _whtForSave(trips) {
+  const gross = _moneyVal('i-amount'), rate = _whtRate(), tax = rate ? _whtTax(gross, rate) : 0;
+  if (!tax) return { amount: gross, linkedTrips: trips, whtRate: '', whtAmount: '' };
+  const net = _money2(gross - tax);
+  if (trips) {
+    const rows = JSON.parse(trips), sum = _money2(rows.reduce((s, r) => s + r.amount, 0));
+    const nets = _splitMoney(rows.map(r => r.amount), sum === gross ? net : _money2(sum - _whtTax(sum, rate)));
+    trips = JSON.stringify(rows.map((r, i) => ({ ...r, amount: nets[i], gross: r.amount })));
+  }
+  return { amount: net, linkedTrips: trips, whtRate: rate, whtAmount: tax };
 }
 // คืน JSON ของยอดแต่ละรอบ · '' = ไม่ได้แบ่ง · null = ข้อมูลไม่ถูกต้อง (แจ้งเตือนแล้ว)
 function _collectIncTrips(amount) {
@@ -11144,6 +11242,7 @@ function autoFillFields(formKey, parsed) {
     set('i-incomeItem',   parsed.incomeItem || parsed.cargoList);
     // วิธีรับเงิน: detect จาก OCR
     setSelect('i-paymentMethod', parsed.paymentMethod);
+    _whtSlipFilled(parsed.amount);   // v16.46
     _updateIncTrips();
   } else if (formKey === 'expense') {
     set('e-vendor',        parsed.vendor || parsed.customerName);
@@ -11304,6 +11403,7 @@ function fillFormFromOCR(formKey) {
     set('i-customerName', parsed.customerName);
     set('i-incomeItem',   parsed.incomeItem || parsed.cargoList);
     setSelect('i-paymentMethod', parsed.paymentMethod);
+    _whtSlipFilled(parsed.amount);   // v16.46
     _updateIncTrips();
   } else if (formKey === 'expense') {
     set('e-vendor',        parsed.vendor || parsed.customerName);
@@ -11542,10 +11642,10 @@ function collectFormData(formKey) {
       incomeDate: g('i-incomeDate'), incomeTime: g('i-incomeTime'),
       docNumber: iDoc,
       customerName: g('i-customerName'), incomeItem: g('i-incomeItem'),
-      amount: g('i-amount'), paymentMethod: g('i-paymentMethod'), remark: g('i-remark'),
+      paymentMethod: g('i-paymentMethod'), remark: g('i-remark'),
       linkedTripRowId: g('i-linkedTrip'),
       linkedTripRound: linkedRound,
-      linkedTrips: trips
+      ..._whtForSave(trips)   // v16.46 — amount, linkedTrips, whtRate, whtAmount
     };
   }
   if (formKey === 'expense') {
@@ -11585,7 +11685,7 @@ const QUICK_FIELDS = {
             originCustomer:'t-originCustomer',  // v14.91
             customerName:'t-customerName',
             cargoList:'t-cargoList', freightCost:'t-freightCost', paymentStatus:'t-paymentStatus' },
-  income: { customerName:'i-customerName', incomeItem:'i-incomeItem', amount:'i-amount', paymentMethod:'i-paymentMethod' },
+  income: { customerName:'i-customerName', incomeItem:'i-incomeItem', amount:'i-amount', paymentMethod:'i-paymentMethod', whtRate:'i-whtRate' },
   expense:{ category:'e-category', plateNumber:'e-plateNumber', vendor:'e-vendor',
             expenseDetail:'e-expenseDetail', amount:'e-amount', paymentMethod:'e-paymentMethod' },
 };
@@ -11799,7 +11899,7 @@ function renderQuickDefaultsAdmin() {
   const LBL = { plateNumber:'ทะเบียน', driverName:'คนขับ', origin:'ต้นทาง', destination:'ปลายทาง',
     customerName:'ลูกค้า', cargoList:'สินค้า', freightCost:'ค่าขนส่ง', paymentStatus:'สถานะ',
     incomeItem:'รายการ', amount:'จำนวนเงิน', paymentMethod:'ช่องทาง', category:'หมวด',
-    vendor:'ร้าน/ผู้ขาย', expenseDetail:'รายละเอียด', driverPhone:'เบอร์คนขับ' };
+    vendor:'ร้าน/ผู้ขาย', expenseDetail:'รายละเอียด', driverPhone:'เบอร์คนขับ', whtRate:'หัก ณ ที่จ่าย %' };
   const TITLE = { truck:'🚛 บันทึกรถ', income:'💰 รายรับ', expense:'💸 รายจ่าย' };
   const blocks = ['truck','income','expense'].map(k => {
     const tpls = _quickGetTemplates(k);
@@ -12723,7 +12823,7 @@ const LIST_LABELS = {
 // Thai column headers for CSV (per type). Keys not listed fall back to raw key.
 const CSV_COLS = {
   truck:   ['pickupDate','deliveryDate','tripRound','plateNumber','driverName','customerName','origin','destination','cargoList','cargoWeight','freightCost','paymentStatus','jobStatus','remark'],
-  income:  ['incomeDate','docNumber','customerName','incomeItem','amount','paymentMethod','linkedTripRound','remark'],
+  income:  ['incomeDate','docNumber','customerName','incomeItem','amount','whtRate','whtAmount','paymentMethod','linkedTripRound','remark'],
   expense: ['expenseDate','category','plateNumber','vendor','expenseDetail','amount','paymentMethod','linkedTripRound','remark'],
   vehicle: ['plateNumber','vehicleType','brand','model','year','loadCapacity','regExpiry','prbExpiry','insuranceExpiry','inspectionExpiry','assignedDriver','assignedDriverPhone','notes'],
   driver:  ['driverName','driverPhone','idCard','licenseType','licenseExpiry','address','notes'],
@@ -12736,7 +12836,7 @@ const CSV_HEAD_TH = {
   pickupDate:'วันรับสินค้า', deliveryDate:'วันส่งสินค้า', tripRound:'รอบเที่ยว', plateNumber:'ทะเบียนรถ',
   driverName:'คนขับ', customerName:'ลูกค้า', origin:'ต้นทาง', destination:'ปลายทาง', cargoList:'สินค้า',
   cargoWeight:'น้ำหนัก', freightCost:'ค่าขนส่ง', paymentStatus:'สถานะจ่าย', jobStatus:'สถานะงาน', remark:'หมายเหตุ',
-  incomeDate:'วันที่', docNumber:'เลขเอกสาร', incomeItem:'รายการ', amount:'จำนวนเงิน', paymentMethod:'ช่องทาง',
+  incomeDate:'วันที่', whtRate:'หัก ณ ที่จ่าย (%)', whtAmount:'ภาษีหัก ณ ที่จ่าย', docNumber:'เลขเอกสาร', incomeItem:'รายการ', amount:'จำนวนเงิน', paymentMethod:'ช่องทาง',
   linkedTripRound:'เที่ยวที่เชื่อม', expenseDate:'วันที่', category:'ประเภท', vendor:'ผู้ขาย/ร้าน', expenseDetail:'รายละเอียด',
   vehicleType:'ประเภทรถ', brand:'ยี่ห้อ', model:'รุ่น', year:'ปี', loadCapacity:'น้ำหนักบรรทุก',
   regExpiry:'ทะเบียนหมดอายุ', prbExpiry:'พรบหมดอายุ', insuranceExpiry:'ประกันหมดอายุ', inspectionExpiry:'พาสปอร์ตรถหมดอายุ',
@@ -14512,6 +14612,7 @@ function renderIncomeList(items) {
     if (r.incomeItem)   detailRows.push(`<div><span class="ico">📋</span><span class="priv-data">${escHtml(r.incomeItem)}</span></div>`);
     if (paymentMethod)  detailRows.push(`<div><span class="ico">💵</span><span>${escHtml(paymentMethod)}</span></div>`);
     if (docNumber)      detailRows.push(`<div><span class="ico">📄</span><span class="priv-data">${escHtml(docNumber)}</span></div>`);
+    if (+r.whtAmount > 0) detailRows.push(`<div><span class="ico">🧾</span><span class="priv-amt">ยอดเต็ม ${fmtBaht(_money2(amount + +r.whtAmount))} · หัก ณ ที่จ่าย ${+r.whtRate}% ${fmtBaht(+r.whtAmount)}</span></div>`);   // v16.46
     detailRows.push(`<div><span class="ico">📅</span><span>${dateLabel}</span></div>`);
     if (_isMultiTrip(r)) {
       detailRows.push(`<div class="exp-cat-list inc-parts"><span class="ico">🔄</span><div class="exp-cat-items">${
@@ -17025,7 +17126,7 @@ function exportToCsv(type) {
     truck:   { data: _master.truckHistory||[], name: 'เที่ยวรถ',
                cols: ['pickupDate','deliveryDate','tripRound','plateNumber','driverName','customerName','origin','destination','cargoList','cargoWeight','freightCost','paymentStatus','jobStatus','remark'] },
     income:  { data: _master.incomeHistory||[],   name: 'รายรับ',
-               cols: ['incomeDate','docNumber','customerName','incomeItem','amount','paymentMethod','linkedTripRound','remark'] },
+               cols: ['incomeDate','docNumber','customerName','incomeItem','amount','whtRate','whtAmount','paymentMethod','linkedTripRound','remark'] },
     expense: { data: _master.expenseHistory||[],  name: 'รายจ่าย',
                cols: ['expenseDate','category','plateNumber','vendor','expenseDetail','amount','paymentMethod','linkedTripRound','remark'] }
   };
@@ -17080,7 +17181,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.45';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.46';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
