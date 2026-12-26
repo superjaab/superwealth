@@ -1542,13 +1542,24 @@
     #i-trip-list.multi .inc-trip-refresh { display:none }
     .inc-trip-add { width:100%; padding:10px; border:1.5px dashed #86efac; border-radius:8px; background:#f0fdf4; color:#15803d; font-weight:700; font-size:.82rem; font-family:inherit; cursor:pointer }
     .inc-trip-sum { margin-top:6px; padding:8px 10px; border-radius:8px; font-size:.8rem; font-weight:700; font-variant-numeric:tabular-nums; background:#f0fdf4; color:#15803d }
+    /* v16.49 — การ์ดบนหน้าสรุป 5 ช่อง (ช่องสุดท้ายยืดเต็มแถวเมื่อเหลือช่องว่าง) */
+    .summary-grid--5 > :last-child { grid-column: span 2 }
+    @media (min-width:700px) { .summary-grid.summary-grid--5 { grid-template-columns:repeat(3,1fr) } }
+    @media (min-width:1200px) { .summary-grid.summary-grid--5 { grid-template-columns:repeat(5,1fr) } .summary-grid--5 > :last-child { grid-column:auto } }
+    #bank-modal { display:none; position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,.55); backdrop-filter:blur(3px); align-items:flex-start; justify-content:center; padding:24px 12px; overflow:auto }
+    .bk-box { background:#fff; border-radius:18px; max-width:560px; width:100%; overflow:hidden; box-shadow:0 24px 60px -12px rgba(0,0,0,.4) }
+    .bk-head { background:linear-gradient(135deg,#5b21b6,#7c3aed); color:#fff; padding:12px 14px 12px 20px; display:flex; align-items:center; justify-content:space-between; font-weight:800 }
+    .bk-head button { width:44px; height:44px; border:none; border-radius:10px; background:rgba(255,255,255,.2); color:#fff; font-size:1.1rem; cursor:pointer }
+    #bank-check-card { padding:16px 20px 20px; color:#475569 }
+    body.dark .bk-box { background:#151b2e }
+    body.dark #bank-check-card { color:#cbd5e1 }
     .bk-calc { display:grid; grid-template-columns:1fr auto; gap:7px 14px; margin-top:12px; font-size:.92rem; color:#334155; font-variant-numeric:tabular-nums }
     .bk-calc > :nth-child(even) { text-align:right; font-weight:700 }
     .bk-calc .bk-total { border-top:1px solid #e2e8f0; padding-top:10px; font-size:1.08rem; font-weight:800; color:#0f172a }
     .bk-form { display:flex; gap:10px; align-items:flex-end; margin-top:16px; flex-wrap:wrap }
     .bk-form label { flex:1; min-width:190px; font-size:.84rem; font-weight:700; color:#334155 }
     .bk-form input { width:100%; margin-top:5px; padding:11px 12px; border:1.5px solid #cbd5e1; border-radius:10px; background:#fff; color:#0f172a; font:inherit; font-size:1.05rem; font-weight:700; text-align:right; box-sizing:border-box }
-    .bk-form button { min-height:46px; padding:0 20px; border:none; border-radius:10px; background:#0369a1; color:#fff; font:inherit; font-weight:800; cursor:pointer }
+    .bk-form button { min-height:46px; padding:0 20px; border:none; border-radius:10px; background:#6d28d9; color:#fff; font:inherit; font-weight:800; cursor:pointer }
     .bk-res { margin-top:12px; padding:12px 14px; border-radius:10px; font-size:.9rem; line-height:1.6 }
     .bk-res b { font-size:1.02rem }
     .bk-res.ok { background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0 }
@@ -5360,7 +5371,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.48 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.49 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -6902,7 +6913,14 @@
        LINE Bot has limited UI → menu grid more useful there. -->
 
   <!-- TOP STAT CARDS (6 cards, gradient) -->
-  <div class="summary-grid">
+  <div class="summary-grid summary-grid--5">
+    <div class="dash-stat purple dash-stat--link" role="button" tabindex="0" title="ตรวจยอดเงินในบัญชีว่าตรงกับที่ควรมีไหม"
+         onclick="openBankCheck()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBankCheck()}">
+      <div class="dash-stat-icon">🏦</div>
+      <div class="dash-stat-label">เงินในบัญชีควรมี <span class="dash-stat-go">›</span></div>
+      <div class="dash-stat-value" id="sum-bank">฿0</div>
+      <div class="dash-stat-sub" id="sum-bank-sub">—</div>
+    </div>
     <!-- v15.72 — คลิกการ์ด → ดูรายการที่รวมกัน + ลิงก์ไปแต่ละรายการ -->
     <div class="dash-stat green dash-stat--link" role="button" tabindex="0" title="ดูรายรับที่รวมกันเป็นยอดนี้"
          onclick="drillStat('income')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();drillStat('income')}">
@@ -6933,9 +6951,6 @@
       <div class="dash-stat-sub" id="sum-truck-sub">฿0</div>
     </div>
   </div>
-
-  <!-- v16.48 — ตรวจยอดเงินในบัญชีกับ ทุน + รายรับ − รายจ่าย -->
-  <div class="dash-card" id="bank-check-card" style="display:none;margin-bottom:14px"></div>
 
   <!-- v14.16 — UNIFIED CHARTS GRID: bar full-width on top, 2 donuts side-by-side below -->
   <div id="sum-charts-row" style="display:none">
@@ -15627,12 +15642,15 @@ function renderBankCheck() {
   const card = document.getElementById('bank-check-card');
   if (!card || !_bankData) return;
   const e = _bankExpected(_bankData, _bankNow());
-  const typed = document.getElementById('bk-actual')?.value || '';
+  const typed = document.getElementById('bk-actual')?.value || '', typing = document.activeElement?.id === 'bk-actual';
   const checks = _bankData.bankCheck.filter(c => c.checkDate).reverse(), last = checks[0];
-  card.style.display = '';
+  // การ์ดม่วงบนหน้าสรุป: ยอดที่ควรมี + ผลตรวจล่าสุด
+  document.getElementById('sum-bank').textContent = '฿' + Math.round(e.total).toLocaleString('en-US');
+  const ld = last && _money2((parseFloat(last.actualBalance) || 0) - _bankExpected(_bankData, _bankAt(last)).total);
+  document.getElementById('sum-bank-sub').textContent = !last ? '👆 แตะเพื่อตรวจยอด'
+    : Math.abs(ld) < 1 ? `✅ ตรวจแล้วตรง · ${fmtDate(last.checkDate)}` : `⚠️ เงินจริง${ld < 0 ? 'ขาด' : 'เกิน'} ${fmtBaht(Math.abs(ld))}`;
   card.innerHTML = `
-    <div class="dash-card-title">🏦 ตรวจยอดเงินในบัญชี</div>
-    <div class="dash-card-sub">นับทุกรายการตั้งแต่เริ่มจนถึงวันนี้ ไม่ขึ้นกับช่วงวันที่ที่เลือกด้านบน</div>
+    <div class="dash-card-sub">นับทุกรายการตั้งแต่เริ่มจนถึงวันนี้ ไม่ขึ้นกับช่วงวันที่ที่เลือกในหน้าสรุป</div>
     <div class="bk-calc">
       <div>เงินทุนรวม</div><div class="priv-amt">${fmtBaht(e.capital)}</div>
       <div>+ รายรับทั้งหมด</div><div class="priv-amt" style="color:#16a34a">+${fmtBaht(e.income)}</div>
@@ -15651,6 +15669,7 @@ function renderBankCheck() {
       return `<div><span>${fmtDate(c.checkDate)} ${at.time} น.</span><span class="priv-amt">${fmtBaht(c.actualBalance)} · ${Math.abs(df) < 1 ? '✅ ตรง' : (df < 0 ? 'ขาด ' : 'เกิน ') + fmtBaht(Math.abs(df))}</span></div>`;
     }).join('')}</details>` : ''}`;
   document.getElementById('bk-actual').value = typed;
+  if (typing) document.getElementById('bk-actual').focus();   // โหลดเสร็จระหว่างพิมพ์ ไม่ให้แป้นพิมพ์หาย
   _bankPreview();
 }
 // กำลังพิมพ์ → เทียบกับยอดตอนนี้ · ไม่ได้พิมพ์ → ผลตรวจครั้งล่าสุด (คิดใหม่ทุกครั้ง: ไปแก้รายการที่ผิดแล้วผลเปลี่ยนตาม)
@@ -15661,6 +15680,13 @@ function _bankPreview() {
   else if (last) { const at = _bankAt(last); box.innerHTML = _bankResultHtml(parseFloat(last.actualBalance) || 0, _bankExpected(_bankData, at).total, at, `ตรวจล่าสุด ${fmtDate(last.checkDate)} ${at.time} น.`); }
   else box.innerHTML = '<div class="bk-res none">เปิดแอปธนาคารดูยอดเงิน แล้วกรอกช่องด้านบน ระบบจะบอกว่าตรงหรือขาด/เกินเท่าไร</div>';
 }
+function openBankCheck() {
+  if (!requireAuth()) return;
+  document.getElementById('bank-modal').style.display = 'flex';
+  document.querySelector('#bank-modal .bk-head button').focus();
+  loadBankCheck();   // ยอดล่าสุดทุกครั้งที่เปิด
+}
+function closeBankCheck() { document.getElementById('bank-modal').style.display = 'none'; }
 async function saveBankCheck() {
   if (!requireAuth()) return;
   const el = document.getElementById('bk-actual');
@@ -16159,7 +16185,7 @@ function _pnlRender() {
 }
 // v15.71 — ไปที่รายการในลิสต์ (สลับแท็บ → list view → เลื่อนหา + ไฮไลต์) เผื่อ list ยังโหลดไม่เสร็จก็ลองซ้ำ
 function goToRecord(type, rowId) {
-  closeDrill();
+  closeDrill(); closeBankCheck();
   if (!rowId) return;
   const tabBtn = document.querySelector(`.tab-btn[onclick*="'${type}'"]`);
   if (tabBtn) tabBtn.click();
@@ -17381,7 +17407,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.48';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.49';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
@@ -18031,6 +18057,14 @@ document.addEventListener('click', e => {
   }
 });
 </script>
+
+<!-- v16.49 — ตรวจยอดเงินในบัญชี (เปิดจากการ์ดม่วงบนหน้าสรุป) -->
+<div id="bank-modal" role="dialog" aria-modal="true" aria-label="ตรวจยอดเงินในบัญชี" onclick="if(event.target===this)closeBankCheck()" onkeydown="if(event.key==='Escape')closeBankCheck()">
+  <div class="bk-box">
+    <div class="bk-head"><span>🏦 ตรวจยอดเงินในบัญชี</span><button type="button" onclick="closeBankCheck()" aria-label="ปิด">✕</button></div>
+    <div id="bank-check-card">⏳ กำลังโหลดข้อมูล...</div>
+  </div>
+</div>
 
 <!-- v15.97 — Drill-down modal (ระดับ body → position:fixed อิงกับ viewport, กรอบอยู่กลางจอ) -->
 <div id="drill-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto" onclick="if(event.target===this)closeDrill()">
