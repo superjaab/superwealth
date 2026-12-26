@@ -1553,6 +1553,13 @@
     #bank-check-card { padding:16px 20px 20px; color:#475569 }
     body.dark .bk-box { background:#151b2e }
     body.dark #bank-check-card { color:#cbd5e1 }
+    .real-pills { display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:8px; margin-top:12px }
+    .real-pills button { min-height:44px; padding:8px 11px; text-align:left; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc; color:#475569; font:inherit; font-size:.76rem; font-weight:700; cursor:pointer }
+    .real-pills b { display:block; font-size:.98rem; font-variant-numeric:tabular-nums; color:#15803d }
+    .real-pills .neg b { color:#dc2626 }
+    .real-pills small { display:block; color:#b45309; font-weight:700 }
+    body.dark .real-pills button { background:rgba(148,163,184,.08); border-color:rgba(148,163,184,.25); color:#cbd5e1 }
+    body.dark .real-pills b { color:#4ade80 } body.dark .real-pills .neg b { color:#f87171 } body.dark .real-pills small { color:#fbbf24 }
     .bk-calc { display:grid; grid-template-columns:1fr auto; gap:7px 14px; margin-top:12px; font-size:.92rem; color:#334155; font-variant-numeric:tabular-nums }
     .bk-calc > :nth-child(even) { text-align:right; font-weight:700 }
     .bk-calc .bk-total { border-top:1px solid #e2e8f0; padding-top:10px; font-size:1.08rem; font-weight:800; color:#0f172a }
@@ -5125,7 +5132,6 @@
     .dm-main { min-width: 0; flex: 1; }
     .dm-l1 { font-weight: 700; color: #0f172a; font-size: .84rem; }
     .dm-round { font-size: 1rem; font-weight: 800; color: #4338ca; }
-    body.dark .dm-round { color: #a5b4fc; }
     /* v15.81 — badge: maintenance entry pulled from an expense record */
     .mnt-from-exp { font-size: .66rem; font-weight: 800; color: #6d28d9; background: #f3e8ff; border: 1px solid #ddd6fe; padding: 1px 7px; border-radius: 8px; margin-left: 4px; white-space: nowrap; }
     body.dark .mnt-from-exp { background: rgba(124,58,237,.2); color: #c4b5fd; border-color: rgba(124,58,237,.4); }
@@ -5153,10 +5159,6 @@
     .record-card.rc-flash { background: #fef3c7 !important; outline: 2px solid #f59e0b; outline-offset: 2px; transition: background .3s, outline .3s; }
     body.dark .dm-click:hover { background: rgba(148,163,184,.12); }
     body.dark .record-card.rc-flash { background: rgba(245,158,11,.18) !important; }
-    body.dark .dm-row { border-bottom-color: rgba(148,163,184,.15); }
-    body.dark .dm-l1 { color: #f1f5f9; }
-    body.dark .dm-l2 { color: #94a3b8; }
-    body.dark .dm-doc { background: rgba(99,102,241,.2); color: #c7d2fe; }
 
     /* v15.02 — Trip round chip: compact pill ที่มุมขวาบนของ card-title
        สไตล์ off-white minimal เหมือน sw-doc-auto แต่แก้ตัวเลขได้ + ปุ่ม refresh */
@@ -5371,7 +5373,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.49 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.50 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -6967,6 +6969,17 @@
       <div id="sum-trip-months" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center">
         <span style="font-size:.74rem;color:#94a3b8;font-weight:700;margin-right:2px">👆 ดูกำไรรายเที่ยว:</span>
       </div>
+    </div>
+    <!-- v16.50 — กำไรจริงรายเดือน: กำไรเที่ยว (เดือนต้นทาง) − ค่าใช้จ่ายอื่นที่จ่ายในเดือนนั้น -->
+    <div class="dash-card" style="margin-bottom:14px">
+      <div class="dash-card-head">
+        <div>
+          <div class="dash-card-title">💎 กำไรจริง รายเดือน <span style="font-size:.7rem;font-weight:600;color:#94a3b8">(หักค่ายาง ค่าซ่อม เงินเดือน ฯลฯ แล้ว) · 👆 แตะเดือนดูที่มา</span></div>
+          <div class="dash-card-sub" id="sum-real-range">—</div>
+        </div>
+      </div>
+      <div class="chart-wrap" style="height:320px"><canvas id="sum-chart-real"></canvas></div>
+      <div id="sum-real-months" class="real-pills"></div>
     </div>
     <!-- Top row: bar chart full width -->
     <div class="dash-card" style="margin-bottom:14px">
@@ -15942,6 +15955,29 @@ function _withOutOfRange(rows, all, dateCol) {
   return (rows || []).concat((all || []).filter(r => { const d = r[dateCol] || ''; return d < f || d > t; }));
 }
 // v16.39 — ป้ายกำไรเหนือแท่ง: ช่องเดือนแคบ (12 เดือน) → ย่อเป็น K/M และไม่ล้นขอบกราฟ
+function _drawBarValues(chart) {
+  const { ctx } = chart;
+  // 1) ค่าในแต่ละแท่ง (วางในแท่งถ้าสูงพอ)
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 10.5px Inter, "Noto Sans Thai", sans-serif';
+  chart.data.datasets.forEach((ds, di) => {
+    const meta = chart.getDatasetMeta(di);
+    meta.data.forEach((bar, idx) => {
+      const v = ds.data[idx]; if (!v) return;
+      const txt = '฿' + Math.round(v).toLocaleString('th-TH');
+      const h = Math.abs(bar.base - bar.y), w = bar.width || 30, tw = ctx.measureText(txt).width;
+      if (h >= 14 && tw + 6 <= w) {   // v16.06 — ใส่ตัวเลขในแท่ง แนวนอน (กว้างพอ)
+        ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1; ctx.fillStyle = '#fff';
+        ctx.fillText(txt, bar.x, bar.y + Math.min(12, h - 6)); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      } else if (h >= tw + 12) {       // v16.19 — แท่งสูงแต่แคบ → หมุนตัวเลขแนวตั้งในแท่ง (กันตัวหนังสือทับบนจอเล็ก)
+        ctx.save(); ctx.translate(bar.x, (bar.y + bar.base) / 2); ctx.rotate(-Math.PI / 2);
+        ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 5; ctx.fillStyle = '#fff';
+        ctx.fillText(txt, 0, 0); ctx.restore();
+      }
+      // แท่งเล็กมากทั้งกว้าง/สูง → ไม่วาด (ดูได้จากป้ายกำไรเหนือกลุ่ม + ทูลทิป) กันทับ
+    });
+  });
+}
 function _drawProfitLabel(chart, pf, cx, y) {
   const c = chart.ctx, v = Math.abs(Math.round(pf)), head = pf >= 0 ? '▲ +฿' : '▼ −฿';
   let txt = head + v.toLocaleString('th-TH');
@@ -16613,26 +16649,7 @@ function renderTripBarChart(income, expense, truck, dateFrom, dateTo) {
     afterDatasetsDraw(chart) {
       const { ctx } = chart;
       ctx.save();
-      // 1) ค่าในแต่ละแท่ง (วางในแท่งถ้าสูงพอ)
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '700 10.5px Inter, "Noto Sans Thai", sans-serif';
-      chart.data.datasets.forEach((ds, di) => {
-        const meta = chart.getDatasetMeta(di);
-        meta.data.forEach((bar, idx) => {
-          const v = ds.data[idx]; if (!v) return;
-          const txt = '฿' + Math.round(v).toLocaleString('th-TH');
-          const h = Math.abs(bar.base - bar.y), w = bar.width || 30, tw = ctx.measureText(txt).width;
-          if (h >= 14 && tw + 6 <= w) {   // v16.06 — ใส่ตัวเลขในแท่ง แนวนอน (กว้างพอ)
-            ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1; ctx.fillStyle = '#fff';
-            ctx.fillText(txt, bar.x, bar.y + Math.min(12, h - 6)); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-          } else if (h >= tw + 12) {       // v16.19 — แท่งสูงแต่แคบ → หมุนตัวเลขแนวตั้งในแท่ง (กันตัวหนังสือทับบนจอเล็ก)
-            ctx.save(); ctx.translate(bar.x, (bar.y + bar.base) / 2); ctx.rotate(-Math.PI / 2);
-            ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 5; ctx.fillStyle = '#fff';
-            ctx.fillText(txt, 0, 0); ctx.restore();
-          }
-          // แท่งเล็กมากทั้งกว้าง/สูง → ไม่วาด (ดูได้จากป้ายกำไรเหนือกลุ่ม + ทูลทิป) กันทับ
-        });
-      });
+      _drawBarValues(chart);
       // 2) กำไรของเดือน เหนือกลุ่มแท่ง
       ctx.textBaseline = 'alphabetic';
       ctx.font = '800 12px Inter, "Noto Sans Thai", sans-serif';
@@ -16701,6 +16718,109 @@ function renderTripBarChart(income, expense, truck, dateFrom, dateTo) {
     },
     plugins: [tripLabelsPlugin]
   });
+  renderRealProfitChart(months, thMonths);
+}
+
+// ═══ v16.50 — กำไรจริงรายเดือน ═══
+// เที่ยว: รายรับ/ค่าเที่ยวลงเดือนที่เข้ารับ (ชุดเดียวกับกราฟกำไรเที่ยวรถ) · ค่าใช้จ่ายอื่น: ลงเดือนที่จ่าย
+// ทุกบาทถูกนับครั้งเดียว → รวมทุกเดือน = รายรับรวม − รายจ่ายรวม
+let _realChart = null;
+function _realProfitByMonth(months) {
+  const out = {}, lk = _tripLookup(), expMap = _tripExpenseByTrip(), paid = _incomeByTripMaps();
+  const onTrip = r => { const t = (r.linkedTripRowId && lk.byRow[r.linkedTripRowId]) || lk.byRound[parseInt(r.linkedTripRound)]; return !!t && /^\d{4}-\d{2}$/.test(_tripMonth(t)); };
+  const got = t => (t.rowId && paid.byRow[t.rowId]) || paid.byRound[parseInt(t.tripRound)] || t.paymentStatus === 'จ่ายแล้ว';
+  months.forEach(m => {
+    const us = _tripUnitsOf(m, expMap);
+    const o = out[m] = { rev: 0, trip: 0, other: 0, otherRows: [], trips: 0, wait: 0, noGuess: 0, add: 0 };
+    us.forEach(u => {
+      o.rev += u.rev; o.trip += u.exp;
+      u.legs.forEach(l => {
+        const here = _tripMonth(l.t) === m;
+        if (here) o.trips++;
+        if (got(l.t)) return;
+        const guess = l.rev > 0 ? 0 : (_fcLastPaid(l.t) || {}).amt || 0;   // ยังไม่ได้เงิน → ประมาณจากยอดที่เคยได้
+        o.add += guess * u.share;
+        if (here) { o.wait++; if (!guess && !(l.rev > 0)) o.noGuess++; }
+      });
+    });
+  });
+  const src = (cur, all, col) => window._sumRangeFrom ? _withOutOfRange(cur, all, col) : (all || []);
+  src(_sumData.expense, _master.expenseHistory, 'expenseDate').forEach(r => {
+    const o = out[String(r.expenseDate || '').slice(0, 7)];
+    const amt = _money2(_detectAmount(r) - (onTrip(r) ? _tripExpAmount(r) : 0));
+    if (o && Math.abs(amt) >= 0.01) { o.other += amt; o.otherRows.push({ ...r, __amt: amt }); }
+  });
+  src(_sumData.income, _master.incomeHistory, 'incomeDate').forEach(r => {   // รายรับที่ไม่ได้ผูกกับเที่ยว
+    const o = out[String(r.incomeDate || '').slice(0, 7)];
+    if (o) _incomeParts(r).forEach(p => { if (!onTrip(p)) o.rev += _incPartAmt(p); });
+  });
+  months.forEach(m => { const o = out[m]; o.profit = _money2(o.rev - o.trip - o.other); });
+  return out;
+}
+const _signB = n => (n >= 0 ? '+฿' : '−฿') + Math.abs(Math.round(n)).toLocaleString('th-TH');
+function renderRealProfitChart(months, thMonths) {
+  const by = _realProfitByMonth(months), TH = _chartTheme(), val = k => months.map(m => by[m][k]);
+  const tot = k => months.reduce((s, m) => s + by[m][k], 0), wait = tot('wait'), none = tot('noGuess');
+  document.getElementById('sum-real-range').textContent = `กำไรจริงรวม ${_signB(tot('profit'))} = รายรับ ฿${Math.round(tot('rev')).toLocaleString('th-TH')} − ค่าเที่ยว ฿${Math.round(tot('trip')).toLocaleString('th-TH')} − ค่าใช้จ่ายอื่น ฿${Math.round(tot('other')).toLocaleString('th-TH')}`
+    + (wait ? ` · ⏳ รอเก็บเงิน ${wait} เที่ยว ถ้าได้ครบคาดว่า ${_signB(tot('profit') + tot('add'))}${none ? ` (ยังไม่รวม ${none} เที่ยวที่ไม่มียอดเดิมให้เทียบ)` : ''}` : '');
+  document.getElementById('sum-real-months').innerHTML = months.map((m, i) => ({ m, i, o: by[m] })).filter(x => x.o.trips || x.o.rev || x.o.other)
+    .map(({ m, i, o }) => `<button type="button" class="${o.profit < 0 ? 'neg' : ''}" onclick="showRealProfit('${m}')">${thMonths[i]} ›<b>${_signB(o.profit)}</b>${o.wait ? `<small>⏳ รอเก็บ ${o.wait} เที่ยว</small>` : ''}</button>`).join('');
+  if (_realChart) { _realChart.destroy(); _realChart = null; }
+  const font = (size, weight) => ({ size, weight, family: 'Noto Sans Thai, Inter, sans-serif' });
+  const max = Math.max(100, ...months.map(m => Math.max(by[m].rev, by[m].trip + by[m].other)));
+  _realChart = new Chart(document.getElementById('sum-chart-real').getContext('2d'), {
+    type: 'bar',
+    data: { labels: months.map((m, i) => [thMonths[i], by[m].wait ? `⏳ รอเก็บ ${by[m].wait}` : `🚚 ${by[m].trips} เที่ยว`]), datasets: [
+      { label: '💰 รายรับเที่ยว', data: val('rev'), stack: 'in', backgroundColor: '#16a34a', borderRadius: 6, categoryPercentage: .8, barPercentage: .88 },
+      { label: '🚚 ค่าเที่ยว', data: val('trip'), stack: 'out', backgroundColor: '#dc2626', borderRadius: 3, categoryPercentage: .8, barPercentage: .88 },
+      { label: '🔧 ค่าใช้จ่ายอื่น', data: val('other'), stack: 'out', backgroundColor: '#b45309', borderColor: TH.sliceBorder, borderWidth: { bottom: 2 }, borderRadius: 3, categoryPercentage: .8, barPercentage: .88 }
+    ] },
+    options: {
+      responsive: true, maintainAspectRatio: false, layout: { padding: { top: 30, bottom: 6, left: 6, right: 6 } },
+      interaction: { mode: 'index', intersect: false },
+      onHover: e => { try { e.native.target.style.cursor = 'pointer'; } catch {} },
+      onClick: (e, _els, chart) => { const i = Math.round(chart.scales.x.getValueForPixel(e.x)); if (months[i]) showRealProfit(months[i]); },
+      plugins: {
+        legend: { position: 'top', align: 'end', labels: { font: font(12, '700'), color: TH.tick, usePointStyle: true, pointStyle: 'rectRounded', padding: 14, boxWidth: 14, boxHeight: 14 } },
+        tooltip: { backgroundColor: TH.tipBg, titleColor: TH.tipTitle, bodyColor: TH.tipBody, footerColor: TH.tipFooter, titleFont: font(12, '700'), bodyFont: font(13, '600'), footerFont: font(13, '700'), padding: 12, cornerRadius: 10,
+          callbacks: { title: it => thMonths[it[0].dataIndex] || '', label: c => ` ${c.dataset.label}: ฿${Math.round(c.raw).toLocaleString('th-TH')}`,
+            footer: it => { const o = by[months[it[0].dataIndex]]; return 'กำไรจริง ' + _signB(o.profit) + (o.wait ? `\n⏳ รอเก็บเงินอีก ${o.wait} เที่ยว` : ''); } } }
+      },
+      scales: {
+        y: { stacked: true, beginAtZero: true, suggestedMax: max * 1.2, grid: { color: TH.grid, drawTicks: false }, border: { display: false }, ticks: { callback: v => v >= 1000 ? '฿' + (v / 1000).toFixed(0) + 'K' : '฿' + v, font: font(11, '600'), color: TH.tickMuted, padding: 8 } },
+        x: { stacked: true, grid: { display: false }, border: { display: false }, ticks: { font: font(12, '700'), color: TH.tick, padding: 8 } }
+      }
+    },
+    plugins: [{ id: 'realLabels', afterDatasetsDraw(chart) {
+      const c = chart.ctx, bar = d => i => chart.getDatasetMeta(d).data[i];
+      if (chart.width < 600) return;   // จอมือถือ: ตัวเลขเบียดกัน → ดูจากปุ่มรายเดือนใต้กราฟแทน
+      c.save(); _drawBarValues(chart);
+      c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.font = '800 12px Inter, "Noto Sans Thai", sans-serif';
+      months.forEach((m, i) => {
+        const o = by[m]; if (!o.rev && !o.trip && !o.other) return;
+        c.fillStyle = o.profit >= 0 ? TH.profitUp : TH.profitDown; c.shadowColor = TH.labelHalo; c.shadowBlur = 7;
+        _drawProfitLabel(chart, o.profit, (bar(0)(i).x + bar(1)(i).x) / 2, chart.scales.y.getPixelForValue(Math.max(o.rev, o.trip + o.other)) - 8);
+        c.shadowBlur = 0;
+      });
+      c.restore();
+    } }]
+  });
+}
+// ที่มาของกำไรจริงเดือนนั้น + รายการค่าใช้จ่ายอื่นที่ถูกหัก
+function showRealProfit(m) {
+  const o = _realProfitByMonth([m])[m], fmt = n => '฿' + Math.round(n).toLocaleString('th-TH'), lab = _thMonth(m);
+  showChartDrill('', o.otherRows, 'expense');
+  const body = document.getElementById('drill-body'), rows = o.otherRows.length ? body.innerHTML : '<div style="color:#94a3b8;padding:10px 4px 16px;font-size:.86rem">เดือนนี้ไม่มีค่าใช้จ่ายอื่น</div>';
+  const line = (l, v, c, big) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 4px;${big ? 'border-top:1px solid #e2e8f0;font-weight:800;font-size:1.02rem' : 'font-size:.9rem'};color:#334155"><span>${l}</span><b style="color:${c};white-space:nowrap">${v}</b></div>`;
+  document.getElementById('drill-title').textContent = `💎 กำไรจริง · ${lab}`;
+  body.innerHTML = line(`รายรับจากงานเดือนนี้ (${o.trips} เที่ยว)`, '+' + fmt(o.rev), '#16a34a') + line('− ค่าเที่ยว', '−' + fmt(o.trip), '#dc2626')
+    + line('กำไรเที่ยวรถ', _signB(o.rev - o.trip), o.rev >= o.trip ? '#16a34a' : '#dc2626') + line(`− ค่าใช้จ่ายอื่นที่จ่ายเดือนนี้ (${o.otherRows.length} รายการ)`, '−' + fmt(o.other), '#b45309')
+    + line('กำไรจริง', _signB(o.profit), o.profit >= 0 ? '#16a34a' : '#dc2626', 1)
+    + (o.wait ? `<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#fffbeb;color:#92400e;font-size:.84rem;line-height:1.6">⏳ ยังไม่ได้รับเงิน ${o.wait} เที่ยว ตัวเลขเดือนนี้จึงยังไม่ใช่ยอดสุดท้าย<br>ถ้าเก็บได้เท่ารอบก่อนๆ คาดว่ากำไรจริง <b>${_signB(o.profit + o.add)}</b>${o.noGuess ? ` (ยังไม่รวม ${o.noGuess} เที่ยวที่ไม่มียอดเดิมให้เทียบ)` : ''}</div>` : '')
+    + `<button type="button" onclick="showMonthTripPnL('${m}','${lab}')" style="width:100%;min-height:44px;margin:8px 0 12px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff;color:#4338ca;font:inherit;font-weight:700;cursor:pointer">🚚 ดูกำไรรายเที่ยวของเดือนนี้ ›</button>
+    <div style="font-weight:800;font-size:.86rem;color:#475569;padding:4px">🔧 ค่าใช้จ่ายอื่นที่ถูกหัก</div>` + rows;
+  body.scrollTop = 0;
+  document.getElementById('drill-total').innerHTML = `กำไรจริง <b style="color:${o.profit >= 0 ? '#16a34a' : '#dc2626'}">${_signB(o.profit)}</b>`;
 }
 
 function renderBarChart(income, expense, truck, dateFrom, dateTo) {
@@ -17407,7 +17527,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.49';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.50';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
