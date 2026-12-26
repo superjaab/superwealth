@@ -1542,6 +1542,8 @@
     #i-trip-list.multi .inc-trip-refresh { display:none }
     .inc-trip-add { width:100%; padding:10px; border:1.5px dashed #86efac; border-radius:8px; background:#f0fdf4; color:#15803d; font-weight:700; font-size:.82rem; font-family:inherit; cursor:pointer }
     .inc-trip-sum { margin-top:6px; padding:8px 10px; border-radius:8px; font-size:.8rem; font-weight:700; font-variant-numeric:tabular-nums; background:#f0fdf4; color:#15803d }
+    .cust-rounds { margin-top:6px; font-size:.8rem; line-height:1.6; color:#475569; overflow-wrap:anywhere }
+    body.dark .cust-rounds { color:#cbd5e1 }
     .wht-box { margin:-2px 0 12px; padding:10px 12px; border-radius:10px; background:#f0f9ff; border:1px solid #bae6fd; color:#0c4a6e; font-size:.86rem; font-variant-numeric:tabular-nums }
     .wht-box .wht-line { display:flex; justify-content:space-between; gap:12px; padding:2px 0 }
     .wht-box .wht-net { font-weight:800; border-top:1px solid #bae6fd; margin-top:4px; padding-top:6px }
@@ -5333,7 +5335,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.46 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.47 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -5588,7 +5590,8 @@
       </div>
       <div class="form-row">
         <label>ลูกค้า <span class="req">*</span></label>
-        <input type="text" id="i-customerName" placeholder="ชื่อลูกค้า/บริษัท" maxlength="150" autocomplete="off">
+        <input type="text" id="i-customerName" placeholder="ชื่อลูกค้า/บริษัท" maxlength="500" autocomplete="off">
+        <div id="i-cust-rounds" class="cust-rounds" style="display:none"></div>
       </div>
       <div class="form-row">
         <label style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
@@ -10193,7 +10196,7 @@ function _incomeAllocs(r) {
 function _incomeParts(r) {
   const al = _incomeAllocs(r);
   if (!al.length) return [r];
-  const parts = al.map(x => Object.assign({}, r, { linkedTrips: '', linkedTripRowId: x.rowId, linkedTripRound: x.round, __amt: +x.amount }));
+  const parts = al.map(x => Object.assign({}, r, { linkedTrips: '', linkedTripRowId: x.rowId, linkedTripRound: x.round, customerName: x.customer || r.customerName, __amt: +x.amount }));
   const rest = _money2(_detectAmount(r) - al.reduce((s, x) => s + +x.amount, 0));
   if (rest > 0) parts.push(Object.assign({}, r, { linkedTrips: '', linkedTripRowId: '', linkedTripRound: 0, __amt: rest }));
   return parts;
@@ -10212,15 +10215,16 @@ function _incRoundsText(r) {
 
 function _incTripLines() { return [...document.querySelectorAll('#i-trip-list .inc-trip-line')]; }
 // เลือกรอบ — ถ้ารอบไม่อยู่ในตัวเลือก (ถูกลบ/โหลดเที่ยวรถไม่สำเร็จ) เพิ่มตัวเลือกให้ กันลิงก์หายตอนกดอัปเดต
-function _setIncTripSel(sel, rowId, round) {
+function _setIncTripSel(sel, rowId, round, customer) {
   if (![...sel.options].some(o => o.value === rowId)) {
     const o = new Option(`รอบ #${round || '?'} • (ไม่พบในรายการเที่ยวรถ)`, rowId);
     o.dataset.round = round || '';
+    o.dataset.customer = customer || '';
     sel.add(o);
   }
   sel.value = rowId;
 }
-function addIncomeTrip(rowId, round, amount) {
+function addIncomeTrip(rowId, round, amount, customer) {
   if (!requireAuth()) return;
   const first = document.getElementById('i-linkedTrip');
   const firstAmt = document.getElementById('i-tripAmt0');
@@ -10242,7 +10246,7 @@ function addIncomeTrip(rowId, round, amount) {
     if (freight) amt.value = formatMoneyDisplay(freight);
     _updateIncTrips();
   };
-  if (rowId) _setIncTripSel(sel, rowId, round);
+  if (rowId) _setIncTripSel(sel, rowId, round, customer);
   if (amount) amt.value = formatMoneyDisplay(String(amount));
   document.getElementById('i-trip-list').appendChild(line);
   _updateIncTrips();
@@ -10253,7 +10257,7 @@ function _removeIncTrip(btn) {
   if (i === 0) {   // แถวแรกเป็นช่องหลัก (i-linkedTrip) → เลื่อนแถวที่ 2 ขึ้นมาแทน
     const src = lines[1].querySelector('select');
     const sel = document.getElementById('i-linkedTrip');
-    if (src.value) _setIncTripSel(sel, src.value, src.selectedOptions[0].dataset.round); else sel.value = '';
+    if (src.value) _setIncTripSel(sel, src.value, src.selectedOptions[0].dataset.round, src.selectedOptions[0].dataset.customer); else sel.value = '';
     document.getElementById('i-tripAmt0').value = lines[1].querySelector('input').value;
     lines[1].remove();
   } else lines[i].remove();
@@ -10262,6 +10266,7 @@ function _removeIncTrip(btn) {
 function _resetIncTrips() {
   _incTripLines().slice(1).forEach(l => l.remove());
   document.getElementById('i-tripAmt0').value = '';
+  delete document.getElementById('i-customerName').dataset.autoCust;
   ['autoVal', 'net', 'netShown'].forEach(k => delete document.getElementById('i-amount').dataset[k]);
   _updateIncTrips();
 }
@@ -10280,9 +10285,11 @@ function _prefillIncTrips(record) {
     if (record.linkedTripRowId) _setIncTripSel(first, record.linkedTripRowId, record.linkedTripRound);
     return;
   }
-  _setIncTripSel(first, al[0].rowId, al[0].round);
+  _setIncTripSel(first, al[0].rowId, al[0].round, al[0].customer);
   document.getElementById('i-tripAmt0').value = formatMoneyDisplay(String(full(al[0])));
-  al.slice(1).forEach(x => addIncomeTrip(x.rowId, x.round, full(x)));
+  al.slice(1).forEach(x => addIncomeTrip(x.rowId, x.round, full(x), x.customer));
+  const cust = document.getElementById('i-customerName');
+  if (cust.value === _incTripNames().join(', ')) cust.dataset.autoCust = cust.value;   // แก้รอบแล้วชื่อเปลี่ยนตาม
   _updateIncTrips();
 }
 function _incTripRows() {
@@ -10296,9 +10303,20 @@ function _incTripRows() {
     };
   });
 }
+// v16.47 — ช่องลูกค้า = ชื่อลูกค้าของทุกรอบ (ไม่ซ้ำ) · ไม่ทับชื่อที่ผู้ใช้พิมพ์เอง เช่น ผู้โอนแทน
+function _incTripNames() { return [...new Set(_incTripRows().filter(r => r.rowId).map(r => r.customer).filter(Boolean))]; }
+function _syncIncCustomer(force) {
+  const el = document.getElementById('i-customerName'), box = document.getElementById('i-cust-rounds');
+  const rows = _incTripRows().filter(r => r.rowId && r.customer), names = _incTripNames(), multi = _incTripLines().length > 1;
+  const auto = el.value && el.value === el.dataset.autoCust;
+  if (names.length && (force || auto || (multi && (!el.value || names.includes(el.value))))) el.value = el.dataset.autoCust = names.join(', ');
+  box.style.display = names.length > 1 ? '' : 'none';
+  box.innerHTML = names.length > 1 ? rows.map(r => `<div><b>รอบ #${escHtml(String(r.round || '?'))}</b> · ${escHtml(r.customer)}</div>`).join('') : '';
+}
 function _updateIncTrips() {
   const list = document.getElementById('i-trip-list'), box = document.getElementById('i-trip-sum');
   if (!list || !box) return;
+  _syncIncCustomer();
   const rows = _incTripRows(), multi = rows.length > 1;
   list.classList.toggle('multi', multi);
   box.style.display = multi ? '' : 'none';
@@ -10503,7 +10521,6 @@ function onLinkedTripChange() {
   if (!sel) return;
   const opt = sel.options[sel.selectedIndex];
   const amtField = document.getElementById('i-amount');
-  const custField = document.getElementById('i-customerName');
   if (!opt || !opt.value) return;
   const amount = opt.dataset.amount;
   // v15.59 — รายรับ: ลิงก์รอบเที่ยว → กรอก "ลูกค้าต้นทาง" (ผู้ว่าจ้าง/ผู้โอนเงิน) ให้เลย
@@ -10515,8 +10532,9 @@ function onLinkedTripChange() {
     amtField.value = formatMoneyDisplay(String(amount));
     amtField.dataset.autoVal = amtField.value;   // v16.35 — ยอดที่ระบบเติมให้ → เพิ่มรอบแล้วเปลี่ยนตามผลรวมได้
   }
+  // รอบเดียว: เปลี่ยนรอบแล้วชื่อตามเสมอ (แบบเดิม) · หลายรอบ: รวมชื่อทุกรอบ
+  if (origin && _incTripLines().length === 1) _syncIncCustomer(true);
   _updateIncTrips();
-  if (custField && origin) custField.value = origin;
   showToast(`📋 ลิงก์รอบ #${opt.dataset.round}${origin ? ' • ต้นทาง: ' + origin : ''} → กดบันทึก จะอัปเดตเป็น "จ่ายแล้ว" อัตโนมัติ`, 'info');
 }
 
@@ -17181,7 +17199,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.46';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.47';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
