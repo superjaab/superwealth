@@ -17,6 +17,18 @@ function _safeImgs(v) {
   return JSON.stringify((Array.isArray(arr) ? arr : []).filter(ok).map(x => x.trim()));
 }
 
+// v16.35 — ยอดแยกตามรอบเที่ยวของรายรับ 1 รายการ → JSON [{rowId, round, amount}]
+// ว่าง = รายรับแบบเดิม (ลิงก์รอบเดียว/ไม่ลิงก์) ใช้ linkedTripRowId ตามปกติ
+function _linkedTripsJson(v) {
+  let arr = v;
+  if (typeof v === 'string') { try { arr = JSON.parse(v); } catch { return ''; } }
+  if (!Array.isArray(arr)) return '';
+  const out = arr
+    .filter(x => x && x.rowId && +x.amount > 0)
+    .map(x => ({ rowId: String(x.rowId), round: +x.round || 0, amount: +x.amount }));
+  return out.length ? JSON.stringify(out) : '';
+}
+
 // v15.30 — up to 4 image columns (mirror of save.js) so edits show ALL images
 const IMG_COLS = ['🖼 รูป1','🖼 รูป2','🖼 รูป3','🖼 รูป4'];
 function _imageFormulaForUrl(url) {
@@ -71,7 +83,9 @@ const CONFIGS = {
       paymentMethod: d.paymentMethod||'เงินสด', remark: d.remark||'',
       imageUrls: _safeImgs(d.imageUrls), ocrText: d.ocrText||'', userAgent: d.userAgent||'',
       rowId: id,
-      linkedTripRowId: d.linkedTripRowId||'', linkedTripRound: +d.linkedTripRound||0
+      linkedTripRowId: d.linkedTripRowId||'', linkedTripRound: +d.linkedTripRound||0,
+      // v16.35 — ไม่ได้ส่งมา (เช่น หน้าเว็บเวอร์ชันเก่าที่ยังเปิดค้าง) → undefined = คงค่าเดิมในชีต
+      linkedTrips: d.linkedTrips === undefined ? undefined : _linkedTripsJson(d.linkedTrips)
     })
   },
   expense: {

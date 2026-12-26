@@ -456,6 +456,7 @@
         incs.forEach(e => {
           const m = String(e.docNumber||'').match(/RV-(\d+)/); if (m) maxSeq = Math.max(maxSeq, parseInt(m[1]));
           if (e.linkedTripRowId) used.add(String(e.linkedTripRowId));
+          try { JSON.parse(e.linkedTrips || '[]').forEach(x => used.add(String(x.rowId))); } catch(_){}   // v16.35 — รายรับที่แบ่งหลายรอบ
         });
         const dn = document.getElementById('docNumber');
         if (dn && !dn.value) dn.value = 'RV-' + String(maxSeq+1).padStart(6,'0');

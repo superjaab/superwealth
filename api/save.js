@@ -34,6 +34,18 @@ function _safeImageUrlsJson(v) {
   return '[]';
 }
 
+// v16.35 — ยอดแยกตามรอบเที่ยวของรายรับ 1 รายการ → JSON [{rowId, round, amount}]
+// ว่าง = รายรับแบบเดิม (ลิงก์รอบเดียว/ไม่ลิงก์) ใช้ linkedTripRowId ตามปกติ
+function _linkedTripsJson(v) {
+  let arr = v;
+  if (typeof v === 'string') { try { arr = JSON.parse(v); } catch { return ''; } }
+  if (!Array.isArray(arr)) return '';
+  const out = arr
+    .filter(x => x && x.rowId && +x.amount > 0)
+    .map(x => ({ rowId: String(x.rowId), round: +x.round || 0, amount: +x.amount }));
+  return out.length ? JSON.stringify(out) : '';
+}
+
 // v15.30 — Up to 4 image columns so MULTIPLE uploaded images each show in the sheet.
 const IMG_COLS = ['🖼 รูป1','🖼 รูป2','🖼 รูป3','🖼 รูป4'];
 const IMG_MAX  = IMG_COLS.length;
@@ -94,7 +106,8 @@ const CONFIGS = {
     name: 'Income', color: '#2E7D32', prefix: 'INC',
     headers: ['timestamp','incomeDate','incomeTime','docNumber','customerName',
       'incomeItem','amount','paymentMethod','remark','imageUrls','ocrText','userAgent','rowId',
-      'linkedTripRowId','linkedTripRound','🖼 รูป1','🖼 รูป2','🖼 รูป3','🖼 รูป4'],
+      'linkedTripRowId','linkedTripRound','🖼 รูป1','🖼 รูป2','🖼 รูป3','🖼 รูป4',
+      'linkedTrips'],  // v16.35 — ต่อท้ายเสมอ ห้ามแทรกกลาง (คอลัมน์เดิมต้องไม่ขยับ)
     data: (d, now, id) => ({
       timestamp: now,
       incomeDate: d.incomeDate||'', incomeTime: d.incomeTime||'',
@@ -103,7 +116,8 @@ const CONFIGS = {
       paymentMethod: d.paymentMethod||'เงินสด', remark: d.remark||'',
       imageUrls: _safeImageUrlsJson(d.imageUrls), ocrText: d.ocrText||'', userAgent: d.userAgent||'',
       rowId: id,
-      linkedTripRowId: d.linkedTripRowId||'', linkedTripRound: +d.linkedTripRound||0
+      linkedTripRowId: d.linkedTripRowId||'', linkedTripRound: +d.linkedTripRound||0,
+      linkedTrips: _linkedTripsJson(d.linkedTrips)
     })
   },
   expense: {

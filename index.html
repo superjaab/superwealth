@@ -1520,8 +1520,36 @@
       body.logged-out #app-shell { margin-top: 36px !important; height: calc(100dvh - 36px) !important; }
     }
 
+    /* v16.35 — รายรับ 1 ก้อน แบ่งหลายรอบเที่ยว (ช่องยอด/ปุ่มลบโผล่เมื่อมีตั้งแต่ 2 รอบ) */
+    .inc-trip-line { display:flex; gap:6px; align-items:stretch; margin-bottom:6px }
+    .inc-trip-line .inc-trip-sel { flex:1; min-width:0; background:#fafafa }
+    .inc-trip-line .inc-trip-amt { display:none; width:120px; flex-shrink:0; text-align:right; font-variant-numeric:tabular-nums; font-weight:700 }
+    .inc-trip-line button { width:44px; flex-shrink:0; border-radius:8px; cursor:pointer; font-family:inherit; font-weight:700 }
+    .inc-trip-rm { display:none; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca }
+    .inc-trip-refresh { background:#dbeafe; border:1.5px solid #93c5fd; font-size:1.1rem; color:#1d4ed8 }
+    #i-trip-list.multi .inc-trip-amt, #i-trip-list.multi .inc-trip-rm { display:block }
+    #i-trip-list.multi .inc-trip-refresh { display:none }
+    .inc-trip-add { width:100%; padding:10px; border:1.5px dashed #86efac; border-radius:8px; background:#f0fdf4; color:#15803d; font-weight:700; font-size:.82rem; font-family:inherit; cursor:pointer }
+    .inc-trip-sum { margin-top:6px; padding:8px 10px; border-radius:8px; font-size:.8rem; font-weight:700; font-variant-numeric:tabular-nums; background:#f0fdf4; color:#15803d }
+    .inc-trip-sum.under { background:#fffbeb; color:#b45309 }
+    .inc-trip-sum.over { background:#fef2f2; color:#b91c1c }
+    .sw-record-details .inc-parts .exp-cat-item { background:#f0fdf4; border-color:#bbf7d0 }
+    .inc-parts .exp-cat-item b, .inc-parts .exp-cat-item .exp-cat-amt { color:#15803d }
+    body.dark .sw-record-details .inc-parts .exp-cat-item { background:rgba(34,197,94,.12); border-color:rgba(74,222,128,.35) }
+    body.dark .inc-parts .exp-cat-item b, body.dark .inc-parts .exp-cat-item .exp-cat-amt { color:#4ade80 }
+    body.dark .inc-trip-add { background:rgba(34,197,94,.1); border-color:rgba(74,222,128,.45); color:#4ade80 }
+    body.dark .inc-trip-sum { background:rgba(34,197,94,.12); color:#4ade80 }
+    body.dark .inc-trip-sum.under { background:rgba(245,158,11,.14); color:#fbbf24 }
+    body.dark .inc-trip-sum.over, body.dark .inc-trip-rm { background:rgba(220,38,38,.14); border-color:rgba(248,113,113,.35); color:#fca5a5 }
+    @media (max-width:600px) {
+      #i-trip-list.multi .inc-trip-line { flex-wrap:wrap; padding-bottom:6px; border-bottom:1px solid rgba(148,163,184,.3) }
+      #i-trip-list.multi .inc-trip-sel { flex:1 1 100% }
+      #i-trip-list.multi .inc-trip-amt { flex:1; width:auto }
+    }
+
     /* Disable + blur linked-trip dropdowns when logged out */
     body.logged-out #i-linkedTrip,
+    body.logged-out .inc-trip-sel,
     body.logged-out #e-linkedTrip {
       filter: blur(6px) !important;
       pointer-events: none !important;
@@ -5286,7 +5314,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.34 | 23/06/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.35 | 26/12/2026</span>
   </div>
 </aside>
 
@@ -5525,12 +5553,18 @@
       </div>
       <div class="form-row">
         <label>📋 ลิงก์รอบเที่ยวรถ <span style="font-size:.7rem;color:#94a3b8;font-weight:400">(ถ้ารายรับนี้คือค่าเที่ยวรถ)</span></label>
-        <div style="display:flex;gap:6px;align-items:stretch">
-          <select id="i-linkedTrip" onchange="onLinkedTripChange()" style="flex:1;background:#fafafa">
-            <option value="">— ไม่ลิงก์รอบเที่ยว —</option>
-          </select>
-          <button type="button" onclick="refreshLinkedTripsDropdown()" title="รีเฟรชรายการรอบเที่ยว" style="background:#dbeafe;border:1.5px solid #93c5fd;border-radius:8px;width:46px;cursor:pointer;font-size:1.1rem;color:#1d4ed8;flex-shrink:0">🔄</button>
+        <div id="i-trip-list">
+          <div class="inc-trip-line">
+            <select id="i-linkedTrip" class="inc-trip-sel" aria-label="รอบเที่ยว" onchange="onLinkedTripChange()">
+              <option value="">— ไม่ลิงก์รอบเที่ยว —</option>
+            </select>
+            <input type="text" inputmode="decimal" id="i-tripAmt0" class="inc-trip-amt" aria-label="ยอดของรอบนี้" placeholder="ยอดรอบนี้" autocomplete="off" oninput="_onIncTripAmt(this)">
+            <button type="button" class="inc-trip-rm" onclick="_removeIncTrip(this)" title="ลบรอบนี้" aria-label="ลบรอบนี้">✕</button>
+            <button type="button" onclick="refreshLinkedTripsDropdown()" title="รีเฟรชรายการรอบเที่ยว" class="inc-trip-refresh">🔄</button>
+          </div>
         </div>
+        <button type="button" class="inc-trip-add" onclick="addIncomeTrip()">➕ เพิ่มรอบเที่ยว (เงินโอนก้อนเดียว หลายรอบ)</button>
+        <div id="i-trip-sum" class="inc-trip-sum" role="status" style="display:none"></div>
         <p class="hint" style="font-size:.7rem;color:#94a3b8;margin-top:4px">💡 🔒 = รอบนี้ลงรายรับไปแล้ว — เลือกซ้ำได้หากต้องการ · เลือกแล้วบันทึกจะอัปเดตรอบเป็น "จ่ายแล้ว" อัตโนมัติ</p>
       </div>
       <div class="form-row">
@@ -5550,7 +5584,7 @@
       <div class="form-row-2">
         <div class="form-row">
           <label>จำนวนเงิน (บาท) <span class="req">*</span></label>
-          <input type="text" inputmode="decimal" id="i-amount" placeholder="0.00" data-money="1" required
+          <input type="text" inputmode="decimal" id="i-amount" placeholder="0.00" data-money="1" required oninput="_updateIncTrips()"
                  style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">
         </div>
         <div class="form-row">
@@ -10048,8 +10082,9 @@ function populateLinkedTripsDropdown(editingRecord) {
   //   ที่อาจไม่ sync ตอนแก้ไข → ทำให้รอบหาย/รอบที่ใช้แล้วยังโผล่). กันรายการที่กำลังแก้ออก.
   const usedTripIds = new Set(
     (_master.incomeHistory || [])
-      .filter(inc => inc.linkedTripRowId && (!editingRecord || inc.rowId !== editingRecord.rowId))
-      .map(inc => inc.linkedTripRowId)
+      .filter(inc => !editingRecord || inc.rowId !== editingRecord.rowId)
+      .flatMap(inc => _incomeParts(inc).map(p => p.linkedTripRowId))
+      .filter(Boolean)
   );
 
   // แสดง "ทุกรอบ" ที่มีเลขรอบ (ไม่ซ่อน) — กันรอบหาย แล้วค่อย mark รอบที่ใช้แล้ว
@@ -10070,8 +10105,183 @@ function populateLinkedTripsDropdown(editingRecord) {
     const used = usedTripIds.has(t.rowId) ? ' 🔒(ลงรายรับแล้ว)' : '';
     return `<option value="${escAttr(t.rowId)}" data-round="${t.tripRound}" data-amount="${t.freightCost||''}" data-customer="${escAttr(t.customerName||'')}" data-origin="${escAttr(t.originCustomer||'')}">รอบ #${t.tripRound}${used} • ${escAttr(t.plateNumber||'')} • ${escAttr(dates)}${escAttr(cust)}${amt}</option>`;
   }).join('');
-  if (editingLinkId) sel.value = editingLinkId;
+  if (editingLinkId) _setIncTripSel(sel, editingLinkId, editingRecord.linkedTripRound);
   else if (currentVal) sel.value = currentVal;
+  // v16.35 — แถวรอบที่เพิ่มเอง ใช้ตัวเลือกชุดเดียวกัน (คงค่าที่เลือกไว้)
+  document.querySelectorAll('#i-trip-list .inc-trip-sel').forEach(s => {
+    if (s === sel) return;
+    const v = s.value, rd = s.selectedOptions[0]?.dataset.round;
+    s.innerHTML = sel.innerHTML;
+    if (v) _setIncTripSel(s, v, rd);
+  });
+}
+
+// ═══ v16.35 — รายรับ 1 ก้อน แบ่งหลายรอบเที่ยว ═══
+// เก็บในคอลัมน์ใหม่ linkedTrips = [{rowId, round, amount}] เฉพาะเมื่อมีตั้งแต่ 2 รอบ
+// รายการเก่า/รอบเดียว: linkedTrips ว่าง → ใช้ linkedTripRowId/linkedTripRound แบบเดิมทุกอย่าง
+function _incomeAllocs(r) {
+  if (!r || !r.linkedTrips) return [];
+  try {
+    const a = typeof r.linkedTrips === 'string' ? JSON.parse(r.linkedTrips) : r.linkedTrips;
+    return Array.isArray(a) ? a.filter(x => x && x.rowId && +x.amount > 0) : [];
+  } catch { return []; }
+}
+// แตกรายรับเป็นส่วนย่อยต่อรอบ (ผลรวมทุกส่วน = ยอดของรายการ) — รายการเก่าคืนตัวเดิม
+function _incomeParts(r) {
+  const al = _incomeAllocs(r);
+  if (!al.length) return [r];
+  const parts = al.map(x => Object.assign({}, r, { linkedTrips: '', linkedTripRowId: x.rowId, linkedTripRound: x.round, __amt: +x.amount }));
+  const rest = _money2(_detectAmount(r) - al.reduce((s, x) => s + +x.amount, 0));
+  if (rest > 0) parts.push(Object.assign({}, r, { linkedTrips: '', linkedTripRowId: '', linkedTripRound: 0, __amt: rest }));
+  return parts;
+}
+function _money2(n) { return Math.round(n * 100) / 100; }
+function _incPartAmt(p) { return p.__amt != null ? p.__amt : _detectAmount(p); }
+function _isMultiTrip(r) { return _incomeAllocs(r).length > 0; }
+function _incPartRound(p) {
+  const t = _tripLookup().byRow[p.linkedTripRowId];
+  return (t && t.tripRound) || p.linkedTripRound || '-';
+}
+function _incRoundsText(r) {
+  if (!_isMultiTrip(r)) return r.linkedTripRound;
+  return _incomeParts(r).filter(p => p.linkedTripRowId).map(p => '#' + _incPartRound(p)).join(', ');
+}
+
+function _incTripLines() { return [...document.querySelectorAll('#i-trip-list .inc-trip-line')]; }
+// เลือกรอบ — ถ้ารอบไม่อยู่ในตัวเลือก (ถูกลบ/โหลดเที่ยวรถไม่สำเร็จ) เพิ่มตัวเลือกให้ กันลิงก์หายตอนกดอัปเดต
+function _setIncTripSel(sel, rowId, round) {
+  if (![...sel.options].some(o => o.value === rowId)) {
+    const o = new Option(`รอบ #${round || '?'} • (ไม่พบในรายการเที่ยวรถ)`, rowId);
+    o.dataset.round = round || '';
+    sel.add(o);
+  }
+  sel.value = rowId;
+}
+function addIncomeTrip(rowId, round, amount) {
+  if (!requireAuth()) return;
+  const first = document.getElementById('i-linkedTrip');
+  const firstAmt = document.getElementById('i-tripAmt0');
+  // เปลี่ยนจากรอบเดียว → หลายรอบ: ตั้งยอดรอบแรกจากค่าขนส่งของรอบนั้น (ถ้ามี)
+  if (_incTripLines().length === 1 && !firstAmt.value && rowId === undefined) {
+    firstAmt.value = formatMoneyDisplay(first.selectedOptions[0]?.dataset.amount || '');
+  }
+  const line = document.createElement('div');
+  line.className = 'inc-trip-line';
+  line.innerHTML = `
+    <select class="inc-trip-sel" aria-label="รอบเที่ยว"></select>
+    <input type="text" inputmode="decimal" class="inc-trip-amt" aria-label="ยอดของรอบนี้" placeholder="ยอดรอบนี้" autocomplete="off" oninput="_onIncTripAmt(this)">
+    <button type="button" class="inc-trip-rm" onclick="_removeIncTrip(this)" title="ลบรอบนี้" aria-label="ลบรอบนี้">✕</button>`;
+  const sel = line.querySelector('select'), amt = line.querySelector('input');
+  sel.innerHTML = first.innerHTML;
+  sel.value = '';
+  sel.onchange = () => {
+    const freight = sel.selectedOptions[0]?.dataset.amount;
+    if (freight) amt.value = formatMoneyDisplay(freight);
+    _updateIncTrips();
+  };
+  if (rowId) _setIncTripSel(sel, rowId, round);
+  if (amount) amt.value = formatMoneyDisplay(String(amount));
+  document.getElementById('i-trip-list').appendChild(line);
+  _updateIncTrips();
+}
+function _onIncTripAmt(el) { el.value = formatMoneyDisplay(el.value); _updateIncTrips(); }
+function _removeIncTrip(btn) {
+  const lines = _incTripLines(), i = lines.indexOf(btn.closest('.inc-trip-line'));
+  if (i === 0) {   // แถวแรกเป็นช่องหลัก (i-linkedTrip) → เลื่อนแถวที่ 2 ขึ้นมาแทน
+    const src = lines[1].querySelector('select');
+    const sel = document.getElementById('i-linkedTrip');
+    if (src.value) _setIncTripSel(sel, src.value, src.selectedOptions[0].dataset.round); else sel.value = '';
+    document.getElementById('i-tripAmt0').value = lines[1].querySelector('input').value;
+    lines[1].remove();
+  } else lines[i].remove();
+  _updateIncTrips();
+}
+function _resetIncTrips() {
+  _incTripLines().slice(1).forEach(l => l.remove());
+  document.getElementById('i-tripAmt0').value = '';
+  delete document.getElementById('i-amount').dataset.autoVal;
+  _updateIncTrips();
+}
+function _prefillIncTrips(record) {
+  _resetIncTrips();
+  const first = document.getElementById('i-linkedTrip');
+  const al = _incomeAllocs(record);
+  if (!al.length) {
+    if (record.linkedTripRowId) _setIncTripSel(first, record.linkedTripRowId, record.linkedTripRound);
+    return;
+  }
+  _setIncTripSel(first, al[0].rowId, al[0].round);
+  document.getElementById('i-tripAmt0').value = formatMoneyDisplay(String(al[0].amount));
+  al.slice(1).forEach(x => addIncomeTrip(x.rowId, x.round, x.amount));
+  _updateIncTrips();
+}
+function _incTripRows() {
+  return _incTripLines().map(l => {
+    const sel = l.querySelector('select');
+    return {
+      rowId: sel.value,
+      round: +(sel.selectedOptions[0]?.dataset.round) || 0,
+      amount: _money2(parseFloat(l.querySelector('input').value.replace(/,/g, '')) || 0)
+    };
+  });
+}
+function _updateIncTrips() {
+  const list = document.getElementById('i-trip-list'), box = document.getElementById('i-trip-sum');
+  if (!list || !box) return;
+  const rows = _incTripRows(), multi = rows.length > 1;
+  list.classList.toggle('multi', multi);
+  box.style.display = multi ? '' : 'none';
+  if (!multi) { document.getElementById('i-tripAmt0').value = ''; return; }
+  const sum = _money2(rows.reduce((s, r) => s + r.amount, 0));
+  const amtEl = document.getElementById('i-amount');
+  // ยอดรวมที่ผู้ใช้ยังไม่ได้พิมพ์เอง → ให้เท่าผลรวมของทุกรอบ
+  if (document.activeElement !== amtEl && (!amtEl.value || amtEl.value === amtEl.dataset.autoVal)) {
+    amtEl.value = sum ? formatMoneyDisplay(String(sum)) : '';
+    amtEl.dataset.autoVal = amtEl.value;
+  }
+  const total = parseFloat(amtEl.value.replace(/,/g, '')) || 0;
+  const left = _money2(total - sum);
+  box.className = 'inc-trip-sum' + (left > 0 ? ' under' : left < 0 ? ' over' : '');
+  box.textContent = `แบ่งแล้ว ${fmtBaht(sum)} จาก ${fmtBaht(total)} · `
+    + (left > 0 ? `เหลือ ${fmtBaht(left)}` : left < 0 ? `เกิน ${fmtBaht(-left)}` : 'ครบพอดี');
+}
+// คืน JSON ของยอดแต่ละรอบ · '' = ไม่ได้แบ่ง · null = ข้อมูลไม่ถูกต้อง (แจ้งเตือนแล้ว)
+function _collectIncTrips(amount) {
+  const rows = _incTripRows();
+  if (rows.length < 2) return '';
+  const bad = m => { showToast(m, 'warning'); return null; };
+  if (rows.some(r => !r.rowId)) return bad('กรุณาเลือกรอบเที่ยวให้ครบทุกแถว หรือกด ✕ ลบแถวที่ไม่ใช้');
+  const dup = rows.find((r, i) => rows.findIndex(x => x.rowId === r.rowId) !== i);
+  if (dup) return bad(`รอบ #${dup.round} ถูกเลือกซ้ำ — กรุณาเลือกรอบละ 1 แถว`);
+  const zero = rows.find(r => !(r.amount > 0));
+  if (zero) return bad(`กรุณากรอกยอดของรอบ #${zero.round}`);
+  const left = _money2((parseFloat(amount) || 0) - rows.reduce((s, r) => s + r.amount, 0));
+  if (left < 0) return bad(`ยอดรวมทุกรอบเกินจำนวนเงินที่รับอยู่ ${fmtBaht(-left)}`);
+  if (left > 0 && !confirm(`ยังมีเงิน ${fmtBaht(left)} ที่ไม่ได้ระบุรอบ\nบันทึกเลยหรือไม่?`)) return null;
+  return JSON.stringify(rows);
+}
+// อัปเดตรอบที่ลิงก์เป็น "จ่ายแล้ว" ทีละรอบ — อ่านข้อมูลเที่ยวล่าสุดก่อน กันเขียนทับข้อมูลที่คนอื่นเพิ่งแก้
+async function _markTripsPaid(ids) {
+  if (!ids.length) return;
+  const ok = [], fail = [];
+  let trucks = [];
+  try {
+    const j = await (await fetch('/api/get-data?type=truck&_=' + Date.now(), { cache: 'no-store' })).json();
+    trucks = (j.data || {}).truck || [];
+  } catch (e) { console.warn('Trip reload failed:', e); }
+  for (const id of ids) {
+    const known = (_master.truckHistory || []).find(t => t.rowId === id);
+    const trip = trucks.find(t => t.rowId === id);
+    const no = '#' + ((trip || known || {}).tripRound || '?');
+    if (!trip) { fail.push(no); continue; }
+    if (trip.paymentStatus === 'จ่ายแล้ว') continue;
+    try {
+      const res = await api('/api/update', { type: 'truck', rowId: id, data: { ...trip, paymentStatus: 'จ่ายแล้ว' } });
+      (res.success ? ok : fail).push(no);
+    } catch (e) { fail.push(no); }
+  }
+  if (ok.length)   showToast(`✅ อัปเดตรอบ ${ok.join(', ')} เป็น "จ่ายแล้ว" แล้ว`, 'success');
+  if (fail.length) showToast(`⚠️ บันทึกรายรับแล้ว แต่อัปเดตสถานะรอบ ${fail.join(', ')} ไม่สำเร็จ`, 'warning');
 }
 // Refresh master data + repopulate (called when user clicks dropdown)
 async function refreshLinkedTripsDropdown() {
@@ -10144,7 +10354,13 @@ function onLinkedTripChange() {
   // v15.59 — รายรับ: ลิงก์รอบเที่ยว → กรอก "ลูกค้าต้นทาง" (ผู้ว่าจ้าง/ผู้โอนเงิน) ให้เลย
   // (เดิมใช้ปลายทาง customerName) — เขียนทับเพื่อให้สลับรอบแล้วอัปเดตชื่อตาม
   const origin = opt.dataset.origin || opt.dataset.customer || '';
-  if (amtField && !amtField.value && amount)  amtField.value = amount;
+  if (_incTripLines().length > 1) {
+    if (amount) document.getElementById('i-tripAmt0').value = formatMoneyDisplay(String(amount));
+  } else if (amtField && !amtField.value && amount) {
+    amtField.value = formatMoneyDisplay(String(amount));
+    amtField.dataset.autoVal = amtField.value;   // v16.35 — ยอดที่ระบบเติมให้ → เพิ่มรอบแล้วเปลี่ยนตามผลรวมได้
+  }
+  _updateIncTrips();
   if (custField && origin) custField.value = origin;
   showToast(`📋 ลิงก์รอบ #${opt.dataset.round}${origin ? ' • ต้นทาง: ' + origin : ''} → กดบันทึก จะอัปเดตเป็น "จ่ายแล้ว" อัตโนมัติ`, 'info');
 }
@@ -10856,6 +11072,7 @@ function autoFillFields(formKey, parsed) {
     set('i-incomeItem',   parsed.incomeItem || parsed.cargoList);
     // วิธีรับเงิน: detect จาก OCR
     setSelect('i-paymentMethod', parsed.paymentMethod);
+    _updateIncTrips();
   } else if (formKey === 'expense') {
     set('e-vendor',        parsed.vendor || parsed.customerName);
     set('e-expenseDetail', parsed.cargoList || parsed.incomeItem);
@@ -11014,6 +11231,7 @@ function fillFormFromOCR(formKey) {
     set('i-customerName', parsed.customerName);
     set('i-incomeItem',   parsed.incomeItem || parsed.cargoList);
     setSelect('i-paymentMethod', parsed.paymentMethod);
+    _updateIncTrips();
   } else if (formKey === 'expense') {
     set('e-vendor',        parsed.vendor || parsed.customerName);
     set('e-expenseDetail', parsed.cargoList || parsed.incomeItem);
@@ -11062,15 +11280,7 @@ async function submitForm(formKey) {
     if (result.success) {
       showToast('✅ ' + (result.message || 'บันทึกสำเร็จ'), 'success');
       // SIDE EFFECT: if income linked to a trip → mark trip as "จ่ายแล้ว"
-      if (formKey === 'income' && data.linkedTripRowId) {
-        try {
-          const trip = (_master.truckHistory||[]).find(t => t.rowId === data.linkedTripRowId);
-          if (trip) {
-            await api('/api/update', { type:'truck', rowId: trip.rowId, data: { ...trip, paymentStatus:'จ่ายแล้ว' }});
-            showToast(`✅ อัปเดตรอบ #${trip.tripRound} เป็น "จ่ายแล้ว" แล้ว`, 'success');
-          }
-        } catch(e) { console.warn('Trip payment update failed:', e); }
-      }
+      if (formKey === 'income') await _markTripsPaid(_incomeParts(data).map(p => p.linkedTripRowId).filter(Boolean));
       resetForm(formKey, true);  // silent — don't overwrite success toast
       // Refresh master data + re-fill auto fields (tripRound/linked trips)
       await loadMasterData();
@@ -11249,6 +11459,8 @@ function collectFormData(formKey) {
     const linkedSel  = document.getElementById('i-linkedTrip');
     const linkedOpt  = linkedSel && linkedSel.options[linkedSel.selectedIndex];
     const linkedRound = (linkedOpt && linkedOpt.dataset.round) ? +linkedOpt.dataset.round : 0;
+    const trips = _collectIncTrips(g('i-amount'));   // v16.35 — '' = รอบเดียว/ไม่ลิงก์, null = กรอกไม่ครบ
+    if (trips === null) return null;
     // v15.53 — รายรับต้องมีเลข RV เสมอ แม้สร้างจากสลิป (เลขอ้างอิงสลิป ≠ เลข RV) → รันใหม่ให้
     let iDoc = g('i-docNumber');
     if (!/^RV-\d/.test(iDoc)) { try { genIncNum(true); } catch(e){} iDoc = g('i-docNumber'); }
@@ -11259,7 +11471,8 @@ function collectFormData(formKey) {
       customerName: g('i-customerName'), incomeItem: g('i-incomeItem'),
       amount: g('i-amount'), paymentMethod: g('i-paymentMethod'), remark: g('i-remark'),
       linkedTripRowId: g('i-linkedTrip'),
-      linkedTripRound: linkedRound
+      linkedTripRound: linkedRound,
+      linkedTrips: trips
     };
   }
   if (formKey === 'expense') {
@@ -11371,6 +11584,7 @@ function quickFill(formKey) {
   if (formKey === 'truck' && typeof setTripRoundField === 'function') setTripRoundField();
   // v15.56 — รายจ่าย: อัปเดตยอดรวมหลังเติมจำนวนเงินด้วยโค้ด
   if (formKey === 'expense' && typeof _syncExpAmount === 'function') _syncExpAmount();
+  if (formKey === 'income') _updateIncTrips();
   showToast(filled
     ? `⚡ "${tpl.name}" เติม ${filled} ช่องแล้ว — กรอกวันที่แล้วกดบันทึก`
     : '⚠️ เทมเพลตนี้ว่าง — ลองเลือกเทมเพลตอื่น', filled ? 'success' : 'warning');
@@ -11590,6 +11804,7 @@ function resetForm(formKey, silent) {
   }
   // v15.49 — clear extra expense-category rows
   if (formKey === 'expense' && typeof _resetExpenseCategories === 'function') _resetExpenseCategories();
+  if (formKey === 'income') _resetIncTrips();
 
   // 4) Clear editing mode if active
   if (_editingMode[formKey]) {
@@ -11779,6 +11994,7 @@ function _prefillForm(type, record) {
   }
   // v15.53 — ซ่อมเลขเอกสารเก่าที่เป็นเลขอ้างอิงสลิป (ไม่ใช่ RV/PV) → รันเลขที่ถูกต้องให้เห็นทันที
   if (type === 'income') {
+    _prefillIncTrips(record);
     const el = document.getElementById('i-docNumber');
     if (el && !/^RV-\d/.test(el.value)) { try { genIncNum(true); } catch(e){} }
   } else if (type === 'expense') {
@@ -11848,10 +12064,16 @@ async function performEditUpdate(type, data) {
       data.imageUrls = await uploadAllImages(type);
     }
     data.userAgent = navigator.userAgent;
+    const prevInc = type === 'income' ? (_listCache.income || _master.incomeHistory || []).find(r => r.rowId === rowId) : null;
     const result = await api('/api/update', { type, rowId, data });
     hideLoading();
     if (result.success) {
       showToast('✅ ' + (result.message || 'อัปเดตสำเร็จ'), 'success');
+      // v16.35 — แก้รายรับแล้วลิงก์รอบ "เพิ่ม" → รอบใหม่เป็นจ่ายแล้ว (รอบที่ลิงก์อยู่เดิมไม่แตะ)
+      if (type === 'income' && prevInc) {
+        const had = new Set(_incomeParts(prevInc).map(p => p.linkedTripRowId));
+        await _markTripsPaid(_incomeParts(data).map(p => p.linkedTripRowId).filter(id => id && !had.has(id)));
+      }
       cancelEdit(type, true);   // silent — don't overwrite success toast
       reloadList(type);
       await loadMasterData();   // await to ensure cached data is fresh
@@ -12525,7 +12747,7 @@ function exportListCsv(type) {
   };
   const head = cols.map(c => CSV_HEAD_TH[c] || c);
   const lines = [head.join(',')];
-  data.forEach(r => lines.push(cols.map(c => escCell(r[c])).join(',')));
+  data.forEach(r => lines.push(cols.map(c => escCell(c === 'linkedTripRound' ? _incRoundsText(r) : r[c])).join(',')));
   const csv = '﻿' + lines.join('\r\n');   // BOM for Excel UTF-8
   const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
   const a = document.createElement('a');
@@ -13559,7 +13781,7 @@ function _expDashboardDoc() {
     const d = t && String(t.customerName||'').trim();
     return d || String(r.customerName||'').trim() || '(ไม่ระบุ)';
   };
-  const custMap = {}; inc.forEach(r => { const c=_originCust(r); custMap[c]=(custMap[c]||0)+_detectAmount(r); });
+  const custMap = {}; inc.flatMap(_incomeParts).forEach(r => { const c=_originCust(r); custMap[c]=(custMap[c]||0)+_incPartAmt(r); });
   const topCust = Object.entries(custMap).sort((a,b)=>b[1]-a[1]).slice(0,6);
   const body = `
     <div class="exp-pg-block exp-kpi-row">
@@ -14178,6 +14400,7 @@ function renderIncomeList(items) {
       ? (_master.truckHistory || []).find(t => t.rowId === r.linkedTripRowId)
       : null;
     const tripRound = (trip && trip.tripRound) || r.linkedTripRound || null;
+    const parts = _incomeParts(r);   // v16.35 — หลายรอบ
     // v15.48 — show the income's OWN date (วันที่รับ), not the linked trip's span
     const dateLabel = `📅 ${fmtDate(r.incomeDate)}${r.incomeTime ? ' ' + r.incomeTime : ''}`;
     // ─── Heuristic amount detection (handles misaligned legacy records) ───
@@ -14207,8 +14430,15 @@ function renderIncomeList(items) {
     if (paymentMethod)  detailRows.push(`<div><span class="ico">💵</span><span>${escHtml(paymentMethod)}</span></div>`);
     if (docNumber)      detailRows.push(`<div><span class="ico">📄</span><span class="priv-data">${escHtml(docNumber)}</span></div>`);
     detailRows.push(`<div><span class="ico">📅</span><span>${dateLabel}</span></div>`);
+    if (_isMultiTrip(r)) {
+      detailRows.push(`<div class="exp-cat-list inc-parts"><span class="ico">🔄</span><div class="exp-cat-items">${
+        parts.map(p => `<div class="exp-cat-item"><b>${p.linkedTripRowId ? 'รอบ #' + escHtml(String(_incPartRound(p))) : 'ไม่ระบุรอบ'}</b><span class="exp-cat-amt">${fmtBaht(_incPartAmt(p))}</span></div>`).join('')
+      }</div></div>`);
+    }
     // v14.19 — prominent รอบ chip in place of code chip
-    const roundChipI = tripRound
+    const roundChipI = _isMultiTrip(r)
+      ? `<span class="sw-round-chip">🔄 ${parts.filter(p => p.linkedTripRowId).length} รอบ</span>`
+      : tripRound
       ? `<span class="sw-round-chip">🔄 รอบ #${tripRound}</span>`
       : '';
     // v14.75 — Show doc number (RV-XXXXXX) as a chip
@@ -15239,7 +15469,7 @@ function showChartDrill(title, records, kind) {
     const pickup  = _lt ? (_lt.pickupDate || _lt.jobDate || '') : '';
     if (k === 'income') {
       const amt = (r.__amt != null) ? r.__amt : _detectAmount(r); total += amt;   // v15.74 — รองรับยอดต่อหมวด
-      const head = roundNo ? `<span class="dm-round">🔄 รอบ #${escHtml(String(roundNo))}</span>` : `📅 ${fmtDate(r.incomeDate)}`;
+      const head = _isMultiTrip(r) ? `<span class="dm-round">🔄 รอบ ${escHtml(_incRoundsText(r))}</span>` : roundNo ? `<span class="dm-round">🔄 รอบ #${escHtml(String(roundNo))}</span>` : `📅 ${fmtDate(r.incomeDate)}`;
       const sub = [ roundNo ? `📅 ${fmtDate(r.incomeDate)}` : '', pickup ? `เข้ารับ ${fmtDate(pickup)}` : '', r.customerName ? escHtml(r.customerName) : '', r.incomeItem ? escHtml(r.incomeItem) : '' ].filter(Boolean).join(' · ');
       return `<div class="dm-row${open}><div class="dm-main"><div class="dm-l1">${head} ${doc}</div>${sub ? `<div class="dm-l2">${sub}</div>` : ''}</div><div class="dm-amt" style="color:#16a34a">+${fmt(amt)}</div>${go}</div>`;
     }
@@ -15309,7 +15539,7 @@ function drillExpenseCat(cat) {
   showChartDrill('🏷 ' + cat, recs, 'expense');
 }
 function drillCustomer(name) {
-  showChartDrill('🏢 ' + name, (_sumData.income || []).filter(r => _attributedCustomer(r) === name), 'income');
+  showChartDrill('🏢 ' + name, (_sumData.income || []).flatMap(_incomeParts).filter(r => _attributedCustomer(r) === name), 'income');
 }
 function drillVehicle(plate) {
   showChartDrill('🚛 ' + plate, (_sumData.truck || []).filter(t => (t.plateNumber || '') === plate), 'truck');
@@ -15738,7 +15968,8 @@ function renderTopCustomers(income, truck) {
   };
 
   // 1) Revenue + income record count — ยกให้ "ลูกค้าต้นทาง" ของรอบที่ลิงก์ไว้
-  income.forEach(r => {
+  const _counted = {};   // v16.35 — รายรับ 1 รายการที่แบ่งหลายรอบ นับเป็น 1 รายการต่อลูกค้า
+  income.flatMap((r, i) => _incomeParts(r).map(p => [p, i])).forEach(([r, i]) => {
     let trip = null;
     if (r.linkedTripRowId && tripByRow[r.linkedTripRowId]) trip = tripByRow[r.linkedTripRowId];
     else { const rd = parseInt(r.linkedTripRound); if (rd && tripByRound[rd]) trip = tripByRound[rd]; }
@@ -15749,8 +15980,8 @@ function renderTopCustomers(income, truck) {
     }
     if (!name || isJunk(name)) name = '(ไม่ระบุ)';
     const o = ensure(name);
-    o.revenue += _detectAmount(r);
-    o.incCount++;
+    o.revenue += _incPartAmt(r);
+    if (!_counted[i + '|' + name]) { _counted[i + '|' + name] = 1; o.incCount++; }
   });
 
   // 2) จำนวนเที่ยว — นับตามลูกค้าต้นทางของแต่ละรอบ
@@ -15847,7 +16078,7 @@ function renderTripBarChart(income, expense, truck, dateFrom, dateTo) {
 
   const incByMonth = {}, expByMonth = {};
   months.forEach(m => { incByMonth[m] = 0; expByMonth[m] = 0; });
-  (income  || []).forEach(r => { const m = linkedMonth(r); if (m && incByMonth[m] !== undefined) incByMonth[m] += _detectAmount(r); });
+  (income  || []).flatMap(_incomeParts).forEach(r => { const m = linkedMonth(r); if (m && incByMonth[m] !== undefined) incByMonth[m] += _incPartAmt(r); });
   (expense || []).forEach(r => { const m = linkedMonth(r); if (m && expByMonth[m] !== undefined) expByMonth[m] += _tripExpAmount(r); });  // v16.02 — เฉพาะค่าเดินทาง
 
   const moNames = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
@@ -16300,8 +16531,8 @@ function _incomeByTripMaps() {
   const src = _master.incomeHistory || [];
   if (_incByTripCache && _incByTripSrc === src) return _incByTripCache;
   const byRow = {}, byRound = {};
-  src.forEach(inc => {
-    const amt = parseFloat(inc.amount) || _detectAmount(inc) || 0;
+  src.flatMap(_incomeParts).forEach(inc => {
+    const amt = _incPartAmt(inc);
     if (!amt) return;
     if (inc.linkedTripRowId) byRow[inc.linkedTripRowId] = (byRow[inc.linkedTripRowId] || 0) + amt;
     const rd = parseInt(inc.linkedTripRound); if (rd) byRound[rd] = (byRound[rd] || 0) + amt;
@@ -16647,7 +16878,7 @@ function exportToCsv(type) {
     return /[",\n\r]/.test(s) ? `"${s}"` : s;
   };
   const lines = [headers.join(',')];
-  cfg.data.forEach(r => lines.push(headers.map(h => escCell(r[h])).join(',')));
+  cfg.data.forEach(r => lines.push(headers.map(h => escCell(h === 'linkedTripRound' ? _incRoundsText(r) : r[h])).join(',')));
   // Prepend BOM so Excel reads UTF-8 properly
   const csv = '﻿' + lines.join('\r\n');
 
@@ -16688,7 +16919,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.34';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.35';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
