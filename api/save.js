@@ -5,6 +5,7 @@
  */
 const { google } = require('googleapis');
 const { appendActivityLog } = require('./_logger');  // v15.44 — audit log
+const { keepText, incomeTripFields } = require('./_sheetText');
 
 // v14.63 — Safe imageUrls serializer: ALWAYS produces a single-encoded JSON array string
 // Prevents the "\"[]\"" double-stringify bug when input is already a JSON string.
@@ -32,18 +33,6 @@ function _safeImageUrlsJson(v) {
     return JSON.stringify(list);
   }
   return '[]';
-}
-
-// v16.35 — ยอดแยกตามรอบเที่ยวของรายรับ 1 รายการ → JSON [{rowId, round, amount}]
-// ว่าง = รายรับแบบเดิม (ลิงก์รอบเดียว/ไม่ลิงก์) ใช้ linkedTripRowId ตามปกติ
-function _linkedTripsJson(v) {
-  let arr = v;
-  if (typeof v === 'string') { try { arr = JSON.parse(v); } catch { return ''; } }
-  if (!Array.isArray(arr)) return '';
-  const out = arr
-    .filter(x => x && x.rowId && +x.amount > 0)
-    .map(x => ({ rowId: String(x.rowId), round: +x.round || 0, amount: +x.amount }));
-  return out.length ? JSON.stringify(out) : '';
 }
 
 // v15.30 — Up to 4 image columns so MULTIPLE uploaded images each show in the sheet.
@@ -111,13 +100,13 @@ const CONFIGS = {
     data: (d, now, id) => ({
       timestamp: now,
       incomeDate: d.incomeDate||'', incomeTime: d.incomeTime||'',
-      docNumber: d.docNumber||'', customerName: d.customerName||'',
+      docNumber: d.docNumber||'', customerName: incomeTripFields(d).customerName,  // v16.37 — ชื่อ + เลขรอบ
       incomeItem: d.incomeItem||'', amount: +d.amount||0,
       paymentMethod: d.paymentMethod||'เงินสด', remark: d.remark||'',
       imageUrls: _safeImageUrlsJson(d.imageUrls), ocrText: d.ocrText||'', userAgent: d.userAgent||'',
       rowId: id,
       linkedTripRowId: d.linkedTripRowId||'', linkedTripRound: +d.linkedTripRound||0,
-      linkedTrips: _linkedTripsJson(d.linkedTrips)
+      linkedTrips: incomeTripFields(d).linkedTrips || ''
     })
   },
   expense: {
@@ -340,7 +329,7 @@ module.exports = async function handler(req, res) {
     // 3) Build row aligned with ACTUAL headers in the sheet
     const row = actualHeaders.map(h => {
       const v = dataObj[h];
-      return v !== undefined && v !== null ? v : '';
+      return v !== undefined && v !== null ? keepText(v) : '';
     });
 
     await sheets.spreadsheets.values.append({

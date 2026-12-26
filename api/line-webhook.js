@@ -1,6 +1,7 @@
 'use strict';
 const crypto  = require('crypto');
 const { google } = require('googleapis');
+const { keepText, fixPhone } = require('./_sheetText');
 
 const LINE_REPLY_URL = 'https://api.line.me/v2/bot/message/reply';
 const WEB_URL        = 'https://superwealth.vercel.app';
@@ -990,7 +991,7 @@ async function saveTruck(sheets, sheetId, f) {
     timestamp: now,
     jobDate: toISO(f.pickupDate) || toISO(f.deliveryDate),
     jobTime: `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`,
-    plateNumber: f.plateNumber||'', driverName: f.driverName||'', driverPhone: f.driverPhone||'',
+    plateNumber: f.plateNumber||'', driverName: f.driverName||'', driverPhone: keepText(fixPhone(f.driverPhone||'')),  // v16.37 — กัน 0 หาย
     origin: f.origin||'', destination: f.destination||'',
     customerName: f.customerName||'', cargoList: f.cargoList||'',
     cargoWeight: parseFloat(f.cargoWeight)||0, tripCount: parseInt(f.tripCount)||1,

@@ -4,6 +4,7 @@
  * Returns { success, data: { [type]: [...rows] } }
  */
 const { google } = require('googleapis');
+const { fixPhone, PHONE_COLS, baseCustomer } = require('./_sheetText');
 
 const SHEET_MAP = {
   income:          { name:'Income',           dateCol:'incomeDate'      },
@@ -60,6 +61,9 @@ module.exports = async function handler(req, res) {
       let data = rows.slice(1).map(row => {
         const obj = {};
         headers.forEach((h, j) => { obj[h] = row[j] !== undefined ? row[j] : ''; });
+        PHONE_COLS.forEach(c => { if (obj[c]) obj[c] = fixPhone(obj[c]); });
+        // v16.37 — ในชีตเป็น "ชื่อ รอบ N" แต่ส่งชื่อเดิมให้หน้าเว็บ (ฟอร์มแก้ไข/ยอดต่อลูกค้าไม่เพี้ยน)
+        if (t === 'income') obj.customerName = baseCustomer(obj.customerName, obj.linkedTripRound, obj.linkedTrips);
         return obj;
       });
       if (dateCol && (dateFrom || dateTo)) {

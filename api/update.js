@@ -5,6 +5,7 @@
  */
 const { google } = require('googleapis');
 const { appendActivityLog } = require('./_logger');  // v15.44 — audit log
+const { keepText, incomeTripFields } = require('./_sheetText');
 
 // v15.33 — keep only short http(s) URLs (drop base64 → avoids 50k-char cell error)
 function _safeImgs(v) {
@@ -15,18 +16,6 @@ function _safeImgs(v) {
     else if (typeof v === 'string' && v.trim().startsWith('[')) arr = JSON.parse(v);
   } catch {}
   return JSON.stringify((Array.isArray(arr) ? arr : []).filter(ok).map(x => x.trim()));
-}
-
-// v16.35 — ยอดแยกตามรอบเที่ยวของรายรับ 1 รายการ → JSON [{rowId, round, amount}]
-// ว่าง = รายรับแบบเดิม (ลิงก์รอบเดียว/ไม่ลิงก์) ใช้ linkedTripRowId ตามปกติ
-function _linkedTripsJson(v) {
-  let arr = v;
-  if (typeof v === 'string') { try { arr = JSON.parse(v); } catch { return ''; } }
-  if (!Array.isArray(arr)) return '';
-  const out = arr
-    .filter(x => x && x.rowId && +x.amount > 0)
-    .map(x => ({ rowId: String(x.rowId), round: +x.round || 0, amount: +x.amount }));
-  return out.length ? JSON.stringify(out) : '';
 }
 
 // v15.30 — up to 4 image columns (mirror of save.js) so edits show ALL images
@@ -78,14 +67,14 @@ const CONFIGS = {
     data: (d, ts, id) => ({
       timestamp: ts,
       incomeDate: d.incomeDate||'', incomeTime: d.incomeTime||'',
-      docNumber: d.docNumber||'', customerName: d.customerName||'',
+      docNumber: d.docNumber||'', customerName: incomeTripFields(d).customerName,  // v16.37 — ชื่อ + เลขรอบ
       incomeItem: d.incomeItem||'', amount: +d.amount||0,
       paymentMethod: d.paymentMethod||'เงินสด', remark: d.remark||'',
       imageUrls: _safeImgs(d.imageUrls), ocrText: d.ocrText||'', userAgent: d.userAgent||'',
       rowId: id,
       linkedTripRowId: d.linkedTripRowId||'', linkedTripRound: +d.linkedTripRound||0,
       // v16.35 — ไม่ได้ส่งมา (เช่น หน้าเว็บเวอร์ชันเก่าที่ยังเปิดค้าง) → undefined = คงค่าเดิมในชีต
-      linkedTrips: d.linkedTrips === undefined ? undefined : _linkedTripsJson(d.linkedTrips)
+      linkedTrips: incomeTripFields(d).linkedTrips
     })
   },
   expense: {
@@ -304,8 +293,8 @@ module.exports = async function handler(req, res) {
     const newRow = headers.map(h => {
       const v = dataObj[h];
       // If field is missing from dataObj, preserve original value to avoid wiping
-      if (v === undefined) return rows[foundIdx][headers.indexOf(h)] || '';
-      return v !== null ? v : '';
+      if (v === undefined) return keepText(rows[foundIdx][headers.indexOf(h)] || '');
+      return v !== null ? keepText(v) : '';
     });
 
     const sheetRowNum = foundIdx + 1;
