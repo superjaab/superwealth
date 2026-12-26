@@ -1089,6 +1089,17 @@
       font-size:.78rem; font-family:inherit; outline:none;
       color-scheme:dark;
     }
+    .hero-date-row select.hero-year {
+      flex:0 0 auto; width:auto !important; min-height:38px; padding:7px 30px 7px 12px !important; border:none !important; border-radius:8px;
+      background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath fill='%231d4ed8' d='M6 8L0 0h12z'/%3E%3C/svg%3E") no-repeat right 11px center !important;
+      color:#1d4ed8 !important; font-size:.82rem; font-weight:800; font-family:inherit; cursor:pointer;
+    }
+    .hero-year option { background:white; color:#0f172a; }
+    .hero-date-row .swdp-wrapper { flex:1 1 135px; width:auto; min-width:0; }
+    @media (max-width:600px) {
+      .hero-date-row select.hero-year { flex:1 1 100%; }
+      .hero-date-row .swdp-wrapper { flex-basis:110px; }
+    }
     .hero-date-row input[type=date]::-webkit-calendar-picker-indicator { filter:invert(1); opacity:.7; }
     .hero-date-sep { opacity:.6; font-size:.85rem; flex-shrink:0; }
     .hero-load-btn {
@@ -5314,7 +5325,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.38 | 26/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.39 | 26/12/2026</span>
   </div>
 </aside>
 
@@ -6802,7 +6813,9 @@
         <div class="hero-brand" style="margin-bottom:0">🚛 SuperWealth Transport</div>
         <div class="hero-title-text" style="font-size:1.4rem;margin-bottom:0">ภาพรวมธุรกิจ</div>
       </div>
-      <div class="hero-date-row" style="margin:0;background:rgba(0,0,0,.22);flex-wrap:nowrap">
+      <div class="hero-date-row" style="margin:0;background:rgba(0,0,0,.22)">
+        <!-- v16.39 — เลือกดูทั้งปี ม.ค.–ธ.ค. -->
+        <select id="sum-year" class="hero-year" aria-label="เลือกปีที่ต้องการดู" onchange="setSummaryYear(this.value)"></select>
         <input type="date" id="sum-dateFrom">
         <span class="hero-date-sep">→</span>
         <input type="date" id="sum-dateTo">
@@ -15282,19 +15295,36 @@ function _rerenderChartsForTheme() {
   } catch (e) { /* non-fatal — กราฟจะคงสีเดิมจนโหลดข้อมูลรอบถัดไป */ }
 }
 
+// v16.39 — เปิดมาเป็นทั้งปีปัจจุบัน (ม.ค.–ธ.ค.) · ขึ้นปีใหม่แล้วเปลี่ยนเป็นปีใหม่เอง · เลือกดูปีเก่าได้
+let _sumAutoYear = 0;
+function _sumFullYear() {   // ช่วงที่เลือกอยู่เป็นปีเต็มไหม → คืนปี ค.ศ. ไม่ใช่ → 0
+  const f = document.getElementById('sum-dateFrom').value, t = document.getElementById('sum-dateTo').value;
+  const y = f.slice(0, 4);
+  return f === `${y}-01-01` && t === `${y}-12-31` ? +y : 0;
+}
+function _fillSummaryYears() {   // ปีปัจจุบัน + ทุกปีที่มีข้อมูล
+  const sel = document.getElementById('sum-year');
+  const full = _sumFullYear(), years = new Set([_sumAutoYear, full].filter(Boolean));
+  const add = v => { const y = String(v || '').slice(0, 4); if (/^20\d\d$/.test(y)) years.add(+y); };
+  (_master.truckHistory   || []).forEach(r => add(r.pickupDate || r.jobDate));
+  (_master.incomeHistory  || []).forEach(r => add(r.incomeDate));
+  (_master.expenseHistory || []).forEach(r => add(r.expenseDate));
+  sel.innerHTML = [...years].sort((a, b) => b - a).map(y => `<option value="${y}">ปี ${y + 543} (${y})</option>`).join('')
+    + (full ? '' : '<option value="" disabled>กำหนดเอง</option>');
+  sel.value = full ? String(full) : '';
+}
+function setSummaryYear(y) {
+  document.getElementById('sum-dateFrom').value = `${y}-01-01`;
+  document.getElementById('sum-dateTo').value   = `${y}-12-31`;
+  loadSummary();
+}
 function initSummaryOnce() {
-  // v15.52 — ช่วงเริ่มต้น: 1 มกราคม → สิ้นเดือนปัจจุบัน (ขยายเองทุกเดือนที่ผ่านไป)
-  const now = new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Bangkok'}));
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
-  document.getElementById('sum-dateFrom').value = `${y}-01-01`;            // ต้นปี (มกราคม)
-  document.getElementById('sum-dateTo').value   = `${y}-${m}-${lastDay}`;  // สิ้นเดือนปัจจุบัน
-  if (!_summaryInited) {
-    _summaryInited = true;
-    // Auto-load current month data on first open
-    setTimeout(() => loadSummary(), 100);
-  }
+  const y = new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Bangkok'})).getFullYear();
+  // เข้าหน้านี้ซ้ำ → คงช่วงที่เลือกไว้ ยกเว้นยังดู "ปีปัจจุบัน" ค้างไว้แล้วขึ้นปีใหม่
+  if (_summaryInited && (y === _sumAutoYear || _sumFullYear() !== _sumAutoYear)) return;
+  _summaryInited = true;
+  _sumAutoYear = y;
+  setSummaryYear(y);
 }
 
 // Navigate to truck list view from summary "ดูทั้งหมด" link
@@ -15315,6 +15345,7 @@ function goToTabList(tab, e) {
   }, 100);
 }
 
+let _sumLoadSeq = 0;
 async function loadSummary() {
   const dateFrom = document.getElementById('sum-dateFrom').value;
   const dateTo   = document.getElementById('sum-dateTo').value;
@@ -15322,7 +15353,9 @@ async function loadSummary() {
   if (dateFrom > dateTo)    { showToast('วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด', 'warning'); return; }
 
   const cacheKey = `sum_${dateFrom}_${dateTo}`;
+  _fillSummaryYears();
   if (!isAuthed()) return;   // v16.38
+  const seq = ++_sumLoadSeq;   // v16.39 — กดเปลี่ยนปีเร็วๆ → ใช้เฉพาะผลของครั้งล่าสุด
   const placeholder = document.getElementById('sum-placeholder');
 
   // 1) Try cache first (instant render) — ยังไม่บล็อค UI
@@ -15363,10 +15396,12 @@ async function loadSummary() {
     // v15.64 — รายได้ต่อเที่ยว (_tripRevenue) อ่านจาก _master.incomeHistory → ต้องโหลดเสร็จก่อน
     // ไม่งั้นยอดค่าขนส่ง/สถานะจ่ายของตารางเที่ยวจะเป็น ฿0 ตอนเปิดครั้งแรก
     if (!_master._loaded && typeof loadMasterData === 'function') { try { await loadMasterData(); } catch(e){} }
+    if (seq !== _sumLoadSeq) return;
+    _fillSummaryYears();
     renderSummary(json.data, dateFrom, dateTo);
     if (placeholder) placeholder.style.display = 'none';
   } catch (e) {
-    showToast('เกิดข้อผิดพลาด: ' + e.message, 'error');
+    if (seq === _sumLoadSeq) showToast('เกิดข้อผิดพลาด: ' + e.message, 'error');
   }
 }
 
@@ -15521,6 +15556,22 @@ function drillStat(which) {
   }
 }
 let _tripLkCache = null, _tripLkSrc = null;
+// v16.39 — เงินของเที่ยวอาจลงวันที่นอกช่วงที่ดู (วิ่ง ธ.ค. รับเงิน ม.ค. ปีหน้า) → กำไรต่อเที่ยวต้องใช้ครบทุกวันที่
+function _withOutOfRange(rows, all, dateCol) {
+  const f = window._sumRangeFrom, t = window._sumRangeTo;
+  return (rows || []).concat((all || []).filter(r => { const d = r[dateCol] || ''; return d < f || d > t; }));
+}
+// v16.39 — ป้ายกำไรเหนือแท่ง: ช่องเดือนแคบ (12 เดือน) → ย่อเป็น K/M และไม่ล้นขอบกราฟ
+function _drawProfitLabel(chart, pf, cx, y) {
+  const c = chart.ctx, v = Math.abs(Math.round(pf)), head = pf >= 0 ? '▲ +฿' : '▼ −฿';
+  let txt = head + v.toLocaleString('th-TH');
+  if (c.measureText(txt).width > chart.scales.x.width / chart.data.labels.length && v >= 1000) {
+    txt = (pf >= 0 ? '+' : '−') + (v >= 999500 ? (v / 1e6).toFixed(1) + 'M' : (v / 1e3).toFixed(v < 9950 ? 1 : 0) + 'K');
+  }
+  const half = c.measureText(txt).width / 2 + 3;
+  const x = Math.max(half, Math.min(chart.width - half, cx));
+  c.fillText(txt, x, y); c.fillText(txt, x, y);
+}
 function _tripLookup() {
   const src = _master.truckHistory || [];
   if (_tripLkCache && _tripLkSrc === src) return _tripLkCache;
@@ -15615,7 +15666,7 @@ function _pairNoOf(map, group) { return (map && map[[...group].sort().join('|')]
 // ค่าเดินทาง (รายจ่ายของเที่ยว) แยกตามรอบ — ใช้ตรรกะเดียวกับกราฟกำไรเที่ยวรถ
 function _tripExpenseByTrip() {
   const byRow = {}, byRound = {};
-  (_sumData.expense || []).forEach(en => {
+  _withOutOfRange(_sumData.expense, _master.expenseHistory, 'expenseDate').forEach(en => {
     const amt = (typeof _tripExpAmount === 'function') ? _tripExpAmount(en) : 0;
     if (amt <= 0) return;
     if (en.linkedTripRowId) byRow[en.linkedTripRowId] = (byRow[en.linkedTripRowId] || 0) + amt;
@@ -16092,14 +16143,16 @@ function renderTripBarChart(income, expense, truck, dateFrom, dateTo) {
     const lk = _tripLookup();
     const t = (r.linkedTripRowId && lk.byRow[r.linkedTripRowId]) || lk.byRound[parseInt(r.linkedTripRound)] || null;
     if (!t) return null;
-    const mo = String(t.pickupDate || t.jobDate || '').slice(0, 7);
+    const day = String(t.pickupDate || t.jobDate || '').slice(0, 10);
+    if (day < dateFrom || day > dateTo) return null;   // v16.39 — เฉพาะเที่ยวที่อยู่ในช่วง
+    const mo = day.slice(0, 7);
     return /^\d{4}-\d{2}$/.test(mo) ? mo : null;
   };
 
   const incByMonth = {}, expByMonth = {};
   months.forEach(m => { incByMonth[m] = 0; expByMonth[m] = 0; });
-  (income  || []).flatMap(_incomeParts).forEach(r => { const m = linkedMonth(r); if (m && incByMonth[m] !== undefined) incByMonth[m] += _incPartAmt(r); });
-  (expense || []).forEach(r => { const m = linkedMonth(r); if (m && expByMonth[m] !== undefined) expByMonth[m] += _tripExpAmount(r); });  // v16.02 — เฉพาะค่าเดินทาง
+  _withOutOfRange(income, _master.incomeHistory, 'incomeDate').flatMap(_incomeParts).forEach(r => { const m = linkedMonth(r); if (m && incByMonth[m] !== undefined) incByMonth[m] += _incPartAmt(r); });
+  _withOutOfRange(expense, _master.expenseHistory, 'expenseDate').forEach(r => { const m = linkedMonth(r); if (m && expByMonth[m] !== undefined) expByMonth[m] += _tripExpAmount(r); });  // v16.02 — เฉพาะค่าเดินทาง
 
   const moNames = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
   const thMonths = months.map(m => { const [y, mo] = m.split('-'); return moNames[parseInt(mo)-1] + ' ' + (parseInt(y)+543); });
@@ -16177,10 +16230,9 @@ function renderTripBarChart(income, expense, truck, dateFrom, dateTo) {
         const cx = (b0.x + b1.x) / 2;
         const topY = Math.min(b0.y, b1.y) - 8;
         const pf = inc - exp;
-        const txt = (pf >= 0 ? '▲ +฿' : '▼ −฿') + Math.abs(Math.round(pf)).toLocaleString('th-TH');
         ctx.fillStyle = pf >= 0 ? TH.profitUp : TH.profitDown;   // v16.25 — สีกำไรเหนือแท่ง อ่านออกบนการ์ดมืด
         ctx.shadowColor = TH.labelHalo; ctx.shadowBlur = 7;       // v16.25 — ฮาโลเข้มในโหมดมืด (แทนฮาโลขาว)
-        ctx.fillText(txt, cx, topY); ctx.fillText(txt, cx, topY);
+        _drawProfitLabel(chart, pf, cx, topY);
         ctx.shadowBlur = 0;
       });
       ctx.restore();
@@ -16339,10 +16391,9 @@ function renderBarChart(income, expense, truck, dateFrom, dateTo) {
         const b0 = chart.getDatasetMeta(0).data[idx], b1 = chart.getDatasetMeta(1).data[idx];
         if (!b0 || !b1) return;
         const cx = (b0.x + b1.x) / 2, topY = Math.min(b0.y, b1.y) - 26, pf = inc - exp;
-        const txt = (pf >= 0 ? '▲ +฿' : '▼ −฿') + Math.abs(Math.round(pf)).toLocaleString('th-TH');
         ctx.fillStyle = pf >= 0 ? TH.profitUp : TH.profitDown;   // v16.25 — สีกำไรเหนือแท่ง อ่านออกบนการ์ดมืด
         ctx.shadowColor = TH.labelHalo; ctx.shadowBlur = 7;       // v16.25 — ฮาโลเข้มในโหมดมืด
-        ctx.fillText(txt, cx, topY); ctx.fillText(txt, cx, topY);
+        _drawProfitLabel(chart, pf, cx, topY);
         ctx.shadowBlur = 0;
       });
       ctx.restore();
@@ -16939,7 +16990,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.38';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.39';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
