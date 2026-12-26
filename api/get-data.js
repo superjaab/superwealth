@@ -18,7 +18,8 @@ const SHEET_MAP = {
   invoice:         { name:'Invoices',         dateCol:'invoiceDate'     },
   capital:         { name:'Capital',          dateCol:null              },
   capitalMovement: { name:'CapitalMovements', dateCol:'movementDate'    },
-  quickDefaults:   { name:'QuickDefaults',    dateCol:null              }
+  quickDefaults:   { name:'QuickDefaults',    dateCol:null              },
+  tripPair:        { name:'TripPairs',        dateCol:null              }
 };
 
 // 'all' = the three main transaction sheets (used by summary tab)
@@ -85,6 +86,9 @@ module.exports = async function handler(req, res) {
     res.setHeader('Vary', 'Authorization');
     return res.json({ success:true, data:result });
   } catch(e) {
+    // v16.40 — ยังไม่เคยจับคู่ = ยังไม่มีชีตนี้ → ว่าง (ไม่ใช่ error)
+    if (type === 'tripPair' && /Unable to parse range/i.test(e.message))
+      return res.json({ success:true, data:{ tripPair: [] } });
     return res.status(500).json({ success:false, error:e.message });
   }
 };

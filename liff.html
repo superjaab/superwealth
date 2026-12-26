@@ -445,8 +445,15 @@
     if (ltEl) ltEl.addEventListener('change', () => {
       const o = ltEl.options[ltEl.selectedIndex];
       const pe = document.getElementById('plateNumber');
-      if (o && o.dataset.plate && pe && !pe.value) pe.value = o.dataset.plate;
+      if (o && o.value && o.dataset.plate) _autoFill(pe, o.dataset.plate);
+      if (o && o.value) _autoFill(document.getElementById('vendor'), o.dataset.driver || _driverOf(o.dataset.plate));   // v16.40
     });
+    // v16.40 — เลือกทะเบียน → ผู้รับเงิน = คนขับของรถคันนั้น (ไม่ทับชื่อที่พิมพ์เอง)
+    const _lastDriver = {};
+    const _driverOf = p => (vehMap[p] && vehMap[p].assignedDriver) || _lastDriver[p] || '';
+    const _autoFill = (el, v) => { if (el && (!el.value || el.value === el.dataset.autoVal)) el.value = el.dataset.autoVal = v; };
+    const expPlate = document.getElementById('plateNumber');
+    if (expPlate) expPlate.addEventListener('change', () => _autoFill(document.getElementById('vendor'), _driverOf(expPlate.value.trim())));
     // โหลดประวัติรายจ่าย (เลขเอกสารถัดไป + ผู้รับเงินเดิม + รอบที่ใช้แล้ว) และเที่ยวรถ (ตัวเลือกลิงก์รอบ)
     (async () => {
       const used = new Set();
@@ -467,12 +474,14 @@
         const j = await (await fetch(`${API}/api/get-data?type=truck`)).json();
         const trucks = ((j.data && j.data.truck) || []).filter(t => String(t.tripRound||'').trim());
         trucks.sort((a,b)=>(parseInt(b.tripRound)||0)-(parseInt(a.tripRound)||0));
+        trucks.forEach(t => { if (t.plateNumber && t.driverName && !_lastDriver[t.plateNumber]) _lastDriver[t.plateNumber] = t.driverName; });
         const sel = document.getElementById('linkedTrip');
         if (sel) trucks.forEach(t => {
           const o = document.createElement('option');
           o.value = t.rowId || '';
           o.dataset.round = t.tripRound || '';
           o.dataset.plate = t.plateNumber || '';
+          o.dataset.driver = t.driverName || '';
           const u = used.has(String(t.rowId)) ? ' 🔒(ใช้แล้ว)' : '';
           const cust = (t.customerName || t.originCustomer || '').trim();
           o.textContent = `รอบ #${t.tripRound}${u} • ${t.plateNumber||'-'}${cust?' • '+cust:''}`;

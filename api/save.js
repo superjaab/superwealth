@@ -266,6 +266,17 @@ const CONFIGS = {
       rowId: id
     })
   },
+  // v16.40 — จับคู่ขาไป-ขากลับ: บันทึกต่อท้ายทีละคำสั่ง (ไม่ทับกันเมื่อหลายเครื่องกดพร้อมกัน)
+  // หน้าเว็บอ่านทุกแถวเรียงจากบนลงล่าง แล้วได้คู่ล่าสุด
+  tripPair: {
+    name: 'TripPairs', color: '#6d28d9', prefix: 'PAIR',
+    headers: ['timestamp','action','trips','rounds','rowId'],
+    data: (d, now, id) => ({
+      timestamp: now, action: d.action, trips: JSON.stringify(d.trips),
+      rounds: String(d.rounds || ''),   // เลขรอบ ไว้ให้คนอ่านในชีต
+      rowId: id
+    })
+  },
   capitalMovement: {
     name: 'CapitalMovements', color: '#a855f7', prefix: 'MOV',
     headers: ['timestamp','docNumber','movementDate','accountRowId','accountName',
@@ -291,7 +302,7 @@ const MSG = {
   maintenance:'บันทึกการซ่อมบำรุงสำเร็จ', fuel:'บันทึกข้อมูลน้ำมันสำเร็จ',
   invoice:'บันทึกใบเสร็จสำเร็จ',
   capital:'บันทึกบัญชีเงินทุนสำเร็จ', capitalMovement:'บันทึกการเคลื่อนไหวเงินสำเร็จ',
-  quickDefaults:'บันทึกค่าลงด่วนแล้ว'
+  quickDefaults:'บันทึกค่าลงด่วนแล้ว', tripPair:'บันทึกการจับคู่แล้ว'
 };
 
 const { requireSession } = require('./_session');  // v16.38
@@ -312,6 +323,12 @@ module.exports = async function handler(req, res) {
   const cfg = CONFIGS[type];
   if (!type || !data || !cfg)
     return res.status(400).json({ success:false, error:'Invalid type: ' + type });
+  if (type === 'tripPair') {
+    const ids = data.trips, min = { pair: 2, unpair: 1 }[data.action];
+    if (!min || !Array.isArray(ids) || ids.length < min || ids.length > 20 ||
+        ids.some(x => typeof x !== 'string' || !x || x.length > 60) || new Set(ids).size !== ids.length)
+      return res.status(400).json({ success:false, error:'ข้อมูลการจับคู่ไม่ถูกต้อง' });
+  }
 
   try {
     const auth   = getAuth(['https://www.googleapis.com/auth/spreadsheets']);

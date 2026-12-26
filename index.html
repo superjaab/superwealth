@@ -5325,7 +5325,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.39 | 26/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.40 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -5696,7 +5696,7 @@
       <div class="form-row-2">
         <div class="form-row">
           <label>ทะเบียนรถที่เกี่ยวข้อง</label>
-          <input type="text" id="e-plateNumber" placeholder="กข-1234" maxlength="20">
+          <input type="text" id="e-plateNumber" onchange="onExpensePlateChange(this.value)" placeholder="กข-1234" maxlength="20">
         </div>
         <div class="form-row">
           <label>ผู้รับเงิน</label>
@@ -9955,7 +9955,8 @@ async function loadMasterData() {
       fetch('/api/get-data?type=truck').then(r => r.json()).catch(() => ({})),
       fetch('/api/get-data?type=income').then(r => r.json()).catch(() => ({})),
       fetch('/api/get-data?type=expense').then(r => r.json()).catch(() => ({})),
-      fetch('/api/get-data?type=quickDefaults').then(r => r.json()).catch(() => ({}))
+      fetch('/api/get-data?type=quickDefaults').then(r => r.json()).catch(() => ({})),
+      _loadTripPairs()
     ]);
     // v16.38 — ตัวไหนโหลดไม่สำเร็จ ใช้ข้อมูลชุดเดิมต่อ (เดิมกลายเป็นว่าง → เลขเอกสาร/เลขรอบเริ่มนับ 1 ใหม่ได้)
     const pick = (res, key, prev) => res.success ? ((res.data || {})[key] || []) : (prev || []);
@@ -9977,6 +9978,7 @@ async function loadMasterData() {
     const custDl = document.getElementById('cust-dl');
     if (custDl) custDl.innerHTML = _master.customers.map(c => `<option value="${escAttr(c.customerName||c.name||'')}">`).join('');
     if (truckRes.success && incRes.success && expRes.success) _master._loaded = true;  // v14.75 — flag first load complete
+    if (truckRes.success) _uploadOldTripPairs();   // ไม่ต้องรอ
     try { refreshKpiChips(); } catch {}   // v15.94 — อัปเดต KPI สรุปสดบน header ทุกครั้งที่โหลด/รีเฟรช
   } catch (e) { console.warn('Master data load failed:', e); }
 }
@@ -10359,20 +10361,32 @@ function populateExpenseLinkedTripsDropdown(editingRecord) {
       : (_tc(t.customerName) || _tc(t.originCustomer) || '');   // v16.26 — แสดง ต้นทาง → ปลายทาง ใน dropdown ลิงก์รอบ
     const cust = route ? ` • ${route}` : '';
     const usedByOther = linkedTripIds.has(t.rowId) ? ' 🔒(ใช้แล้ว)' : '';
-    return `<option value="${escAttr(t.rowId)}" data-round="${t.tripRound}" data-plate="${escAttr(t.plateNumber||'')}">รอบ #${t.tripRound}${usedByOther} • ${escAttr(t.plateNumber||'')} • ${escAttr(dates)}${escAttr(cust)}</option>`;
+    return `<option value="${escAttr(t.rowId)}" data-round="${t.tripRound}" data-plate="${escAttr(t.plateNumber||'')}" data-driver="${escAttr(t.driverName||'')}">รอบ #${t.tripRound}${usedByOther} • ${escAttr(t.plateNumber||'')} • ${escAttr(dates)}${escAttr(cust)}</option>`;
   }).join('');
   if (editingLinkId) sel.value = editingLinkId;
   else if (currentVal) sel.value = currentVal;
+}
+// v16.40 — เติมช่องให้เอง: เฉพาะช่องว่าง หรือค่าที่ระบบเติมไว้ก่อนหน้า (ไม่ทับชื่อที่พิมพ์เอง)
+function _autoFill(id, val) {
+  const el = document.getElementById(id);
+  if (!el || (el.value && el.value !== el.dataset.autoVal)) return false;
+  const changed = el.value !== val;
+  el.value = el.dataset.autoVal = val;
+  return changed && !!val;
+}
+function onExpensePlateChange(plate) {   // เลือกทะเบียน → ผู้รับเงิน = คนขับของรถคันนั้น
+  const name = _driverOfPlate(String(plate || '').trim()).name;
+  if (_autoFill('e-vendor', name)) showToast(`👤 เติมผู้รับเงิน "${name}" อัตโนมัติ`, 'success');
 }
 function onExpenseLinkedTripChange() {
   const sel = document.getElementById('e-linkedTrip');
   if (!sel) return;
   const opt = sel.options[sel.selectedIndex];
   if (!opt || !opt.value) return;
-  // Auto-fill plate number field if empty
   const plate = opt.dataset.plate;
-  const plateField = document.getElementById('e-plateNumber');
-  if (plateField && !plateField.value && plate) plateField.value = plate;
+  if (plate) _autoFill('e-plateNumber', plate);
+  // v16.40 — ผู้รับเงิน = คนที่ขับรอบนั้นจริง (ไม่มี → คนขับประจำรถ)
+  _autoFill('e-vendor', opt.dataset.driver || _driverOfPlate(plate).name);
   showToast(`📋 ลิงก์รอบ #${opt.dataset.round} แล้ว`, 'info');
 }
 function onLinkedTripChange() {
@@ -10399,10 +10413,7 @@ function onLinkedTripChange() {
 
 // Auto-fill driver name + phone when plate selected.
 // Priority: 1) Vehicle's assignedDriver  2) Latest truck record with same plate
-function onPlateSelected(plate) {
-  if (!plate) return;
-  const driverField = document.getElementById('t-driverName');
-  const phoneField  = document.getElementById('t-driverPhone');
+function _driverOfPlate(plate) {
   // Try vehicle's assigned driver first
   const veh = _master.vehicles.find(v => v.plateNumber === plate);
   let name = '', phone = '';
@@ -10415,6 +10426,13 @@ function onPlateSelected(plate) {
     const latest = [..._master.truckHistory].reverse().find(t => (t.plateNumber||'') === plate && (t.driverName || t.driverPhone));
     if (latest) { name = latest.driverName || ''; phone = latest.driverPhone || ''; }
   }
+  return { name, phone };
+}
+function onPlateSelected(plate) {
+  if (!plate) return;
+  const driverField = document.getElementById('t-driverName');
+  const phoneField  = document.getElementById('t-driverPhone');
+  const { name, phone } = _driverOfPlate(plate);
   if (driverField && name)  driverField.value = name;
   if (phoneField  && phone) phoneField.value  = phone;
   if (name) showToast(`👤 เติมคนขับ "${name}" อัตโนมัติ`, 'success');
@@ -10495,7 +10513,7 @@ function initAllAutocompletes() {
   acAttach('i-customerName', getCustomerOpts, null);
   // v14.96 — รายการรายรับ uses custom acAttach instead of native datalist
   acAttach('i-incomeItem',   () => (typeof getIncItemPresets === 'function' ? getIncItemPresets() : []), null);
-  acAttach('e-plateNumber',  getPlateOpts,    null);
+  acAttach('e-plateNumber',  getPlateOpts,    onExpensePlateChange);
   acAttach('e-vendor',       getDriverOpts,   null);   // ผู้รับเงิน = คนขับ
   acAttach('mnt-plate',      getPlateOpts,    null);
   acAttach('fuel-plate',     getPlateOpts,    null);
@@ -14395,27 +14413,26 @@ function openTripPairPicker(rowId) {
   document.getElementById('drill-total').innerHTML = '';
   document.getElementById('drill-modal').style.display = 'flex';
 }
-function _pairTwoTrips(partnerId) {
+async function _pairTwoTrips(partnerId) {
   const a = _pairFromId, b = partnerId; if (!a || !b) return;
   // ค่าเริ่มต้น: เที่ยววันที่ก่อน = ขาไป (index0) · ปรับได้ด้วยปุ่ม 🔄 สลับ บนการ์ด
   const byRow = {}; (_master.truckHistory || []).forEach(t => { if (t.rowId) byRow[t.rowId] = t; });
   const da = (byRow[a] && (byRow[a].pickupDate || byRow[a].jobDate)) || '';
   const db = (byRow[b] && (byRow[b].pickupDate || byRow[b].jobDate)) || '';
   const ordered = (da && db && db < da) ? [b, a] : [a, b];
-  const pairs = _getTripPairs().map(g => g.filter(id => id !== a && id !== b)).filter(g => g.length >= 2);
-  pairs.push(ordered); _saveTripPairs(pairs);
+  if (!await _saveTripPair('pair', ordered)) return;
   if (typeof showToast === 'function') showToast('🔗 จับคู่ไป-กลับแล้ว', 'success');
   closeDrill(); _reloadTruckList();
 }
-function _swapPairDir(idsCsv) {
+async function _swapPairDir(idsCsv) {
   const ids = idsCsv.split(',');
-  const pairs = _getTripPairs().map(g => (g.length === ids.length && ids.every(id => g.includes(id))) ? [...g].reverse() : g);
-  _saveTripPairs(pairs);
+  const g = _getTripPairs().find(g => g.length === ids.length && ids.every(id => g.includes(id)));
+  if (!g || !await _saveTripPair('pair', [...g].reverse())) return;
   if (typeof showToast === 'function') showToast('🔄 สลับขาไป-ขากลับแล้ว', 'info');
   _reloadTruckList();
 }
-function _unpairTripRow(rowId) {
-  _saveTripPairs(_getTripPairs().filter(g => !g.includes(rowId)));
+async function _unpairTripRow(rowId) {
+  if (!await _saveTripPair('unpair', [rowId])) return;
   if (typeof showToast === 'function') showToast('✂️ แยกคู่แล้ว', 'info');
   _reloadTruckList();
 }
@@ -15634,22 +15651,63 @@ function _chartLabelClick(e, chart, months, thMonths) {
 
 let _pnlState = { month: '', lab: '', selectMode: false };
 let _pnlPicked = {};
-function _getTripPairs() {
-  try {
-    let groups = JSON.parse(localStorage.getItem('sw_trip_pairs') || '[]').filter(g => Array.isArray(g));
-    // v16.22 — ตัดเที่ยวที่ถูกลบออกจากคู่ + ทิ้งกลุ่มที่เหลือ < 2 (กันคู่ค้าง/นับรอบเพี้ยน)
-    const live = new Set((_master.truckHistory || []).map(t => t.rowId).filter(Boolean));
-    if (live.size) {
-      const before = JSON.stringify(groups);
-      groups = groups.map(g => g.filter(id => live.has(id))).filter(g => g.length >= 2);
-      if (JSON.stringify(groups) !== before) { try { localStorage.setItem('sw_trip_pairs', JSON.stringify(groups)); } catch {} }
-    } else {
-      groups = groups.filter(g => g.length >= 2);
-    }
-    return groups;
-  } catch { return []; }
+// v16.40 — คู่ไป-กลับเก็บในชีต TripPairs (เดิมอยู่แค่ในเบราว์เซอร์ → เปิดอีกเครื่องไม่เห็น)
+//   แต่ละแถว = 1 คำสั่ง (pair/unpair) เล่นเรียงตามลำดับ → หลายเครื่องกดพร้อมกันไม่ทับกัน
+let _tripPairOps = null;      // null = ยังโหลดจากชีตไม่สำเร็จ
+let _pairSaving = false;
+function _oldLocalPairs() {
+  try { return JSON.parse(localStorage.getItem('sw_trip_pairs') || '[]').filter(g => Array.isArray(g) && g.length >= 2); } catch { return []; }
 }
-function _saveTripPairs(a) { try { localStorage.setItem('sw_trip_pairs', JSON.stringify(a)); } catch {} }
+async function _loadTripPairs() {
+  try {
+    const before = _tripPairOps;
+    const j = await (await fetch('/api/get-data?type=tripPair', { cache: 'no-store' })).json();
+    if (!j.success || _pairSaving || _tripPairOps !== before) return;   // เพิ่งมีการจับคู่ระหว่างโหลด → ผลนี้เก่าแล้ว
+    _tripPairOps = ((j.data || {}).tripPair || []).map(r => {
+      try { return { action: r.action, trips: JSON.parse(r.trips) }; } catch { return null; }
+    }).filter(o => o && Array.isArray(o.trips));
+  } catch (e) { console.warn('load trip pairs failed:', e); }
+}
+function _getTripPairs() {
+  let groups = [];
+  if (!_tripPairOps) groups = _oldLocalPairs();
+  else _tripPairOps.forEach(o => {
+    if (o.action === 'unpair') groups = groups.filter(g => !g.some(id => o.trips.includes(id)));
+    else groups = groups.map(g => g.filter(id => !o.trips.includes(id))).filter(g => g.length >= 2).concat([o.trips]);
+  });
+  // v16.22 — ตัดเที่ยวที่ถูกลบออกจากคู่ + ทิ้งกลุ่มที่เหลือ < 2 (กันคู่ค้าง/นับรอบเพี้ยน)
+  const live = new Set((_master.truckHistory || []).map(t => t.rowId).filter(Boolean));
+  return live.size ? groups.map(g => g.filter(id => live.has(id))).filter(g => g.length >= 2) : groups;
+}
+async function _postTripPair(action, trips) {
+  const round = {}; (_master.truckHistory || []).forEach(t => { round[t.rowId] = t.tripRound; });
+  await api('/api/save', { type: 'tripPair', data: { action, trips, rounds: trips.map(id => '#' + (round[id] || '?')).join(' → ') } });
+  _tripPairOps = (_tripPairOps || []).concat([{ action, trips }]);
+}
+async function _saveTripPair(action, trips) {   // คืน true เมื่อบันทึกลงชีตแล้วจริง
+  if (_pairSaving) { showToast('กำลังบันทึกการจับคู่ก่อนหน้า รอสักครู่', 'info'); return false; }
+  if (!_tripPairOps) await _loadTripPairs();
+  if (!_tripPairOps) { showToast('โหลดข้อมูลการจับคู่ไม่ได้ กรุณาลองใหม่', 'error'); return false; }
+  _pairSaving = true;
+  try { await _postTripPair(action, trips); return true; }
+  catch (e) { showToast('บันทึกการจับคู่ไม่สำเร็จ: ' + e.message, 'error'); return false; }
+  finally { _pairSaving = false; }
+}
+// ย้ายคู่ที่เคยจับไว้ในเครื่องนี้ขึ้นชีตครั้งเดียว — เที่ยวที่ในชีตเคยจับ/แยกแล้ว ยึดตามชีต · ข้อมูลเดิมในเครื่องไม่ลบ
+async function _uploadOldTripPairs() {
+  if (!_tripPairOps || _pairSaving || localStorage.getItem('sw_trip_pairs_synced')) return;
+  const live = new Set((_master.truckHistory || []).map(t => t.rowId));
+  if (!live.size) return;
+  _pairSaving = true;
+  try {
+    const known = new Set(_tripPairOps.flatMap(o => o.trips));
+    const todo = _oldLocalPairs().filter(g => g.every(id => live.has(id) && !known.has(id)));
+    for (const g of todo) await _postTripPair('pair', g);
+    localStorage.setItem('sw_trip_pairs_synced', '1');
+    if (todo.length) { showToast(`🔗 ย้ายการจับคู่เดิม ${todo.length} คู่ขึ้นชีตแล้ว เครื่องอื่นจะเห็นด้วย`, 'success'); _reloadTruckList(); }
+  } catch (e) { console.warn('upload old pairs failed, will retry next load:', e); }
+  finally { _pairSaving = false; }
+}
 // v16.23 — ให้คู่ไป-กลับมีเลขลำดับของตัวเอง (รอบไป-กลับ #1, #2, ...) เรียงตามเลขรอบต่ำสุดในคู่
 //   * แยกจากเลขรอบปกติของแต่ละเที่ยว — ไม่แตะต้องเลขรอบจริง
 function _pairSeqMap() {
@@ -15678,18 +15736,17 @@ function _tripExpenseByTrip() {
 function showMonthTripPnL(monthKey, lab) { _pnlState = { month: monthKey, lab: lab, selectMode: false }; _pnlPicked = {}; _pnlRender(); }
 function _pnlToggleMode() { _pnlState.selectMode = !_pnlState.selectMode; _pnlPicked = {}; _pnlRender(); }
 function _pnlPick(id) { _pnlPicked[id] = !_pnlPicked[id]; _pnlRender(); }
-function _pnlSavePair() {
+async function _pnlSavePair() {
   const picked = Object.keys(_pnlPicked).filter(k => _pnlPicked[k]);
   if (picked.length < 2) return;
-  const pairs = _getTripPairs().map(g => g.filter(id => !picked.includes(id))).filter(g => g.length >= 2);
-  pairs.push(picked); _saveTripPairs(pairs);
+  if (!await _saveTripPair('pair', picked)) return;
   _pnlState.selectMode = false; _pnlPicked = {};
   if (typeof showToast === 'function') showToast('🔗 จับคู่เที่ยวแล้ว', 'success');
   _pnlRender();
 }
-function _pnlUnpair(idsCsv) {
+async function _pnlUnpair(idsCsv) {
   const ids = idsCsv.split(',');
-  _saveTripPairs(_getTripPairs().filter(g => !g.some(id => ids.includes(id))));
+  if (!await _saveTripPair('unpair', ids)) return;
   if (typeof showToast === 'function') showToast('✂️ แยกคู่แล้ว', 'info');
   _pnlRender();
 }
@@ -16990,7 +17047,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.39';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.40';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
