@@ -81,8 +81,8 @@ module.exports = async function handler(req, res) {
       result[t] = data;
     });
 
-    // Cache headers so browser/CDN won't re-fetch ทุกครั้ง (5s freshness)
-    res.setHeader('Cache-Control', 'private, max-age=5, stale-while-revalidate=30');
+    // v16.43 — ห้ามจำข้อมูลเก่า: เดิม stale-while-revalidate ทำให้หลังบันทึก/แก้ไขยังเห็นค่าเก่าได้ ~35 วิ
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Vary', 'Authorization');
     return res.json({ success:true, data:result });
   } catch(e) {
