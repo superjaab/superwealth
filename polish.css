@@ -771,6 +771,21 @@ body.dark .lt-export { background: #131826; border-color: #2d3548; color: #cbd5e
   cursor: pointer; white-space: nowrap;
 }
 .lt-step { padding: 0; }
+/* v16.56 — ช่องหาตามรอบ */
+.lt-dates label.lt-roundbox {
+  height: 44px; margin: 0 !important; padding: 0 4px 0 14px; display: inline-flex !important; align-items: center; gap: 8px;
+  border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; color: #334155 !important;
+  font-size: .85rem !important; font-weight: 700; white-space: nowrap; cursor: text;
+}
+.lt-dates .lt-roundbox input[id] {
+  width: 76px !important; min-width: 0; height: 40px !important; min-height: 0 !important; margin: 0 !important; padding: 0 6px !important;
+  border: 0 !important; background: transparent !important; box-shadow: none !important; outline: none !important;
+  color: inherit !important; font-family: inherit; font-size: 16px !important; font-weight: 700;
+}
+.lt-roundbox input::placeholder { color: #64748b; font-weight: 500; font-size: .85rem; }
+.list-toolbar .lt-search input[id] { border: 0 !important; background: transparent !important; box-shadow: none !important; }   /* กรอบซ้อนกรอบ */
+.lt-dates .lt-roundbox:focus-within { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.18); }
+.lt-dates label.lt-roundbox.on { border-color: #2563eb; background: #eff6ff; color: #1e40af !important; }
 .lt-step:hover, .lt-chip:hover { border-color: #2563eb; color: #1d4ed8; }
 .lt-chip.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
 .lt-chip--clear { color: #b91c1c; border-color: #fecaca; }
@@ -804,6 +819,9 @@ body.dark .lt-export { background: #131826; border-color: #2d3548; color: #cbd5e
 .day-expense { color: #b91c1c; }
 
 body.dark .lt-step, body.dark .lt-chip { background: #131826; border-color: #334155; color: #cbd5e1; }
+body.dark .lt-dates label.lt-roundbox { background: #131826; border-color: #334155; color: #cbd5e1 !important; }
+body.dark .lt-dates label.lt-roundbox.on { background: #172554; border-color: #3b82f6; color: #dbeafe !important; }
+body.dark .lt-roundbox input::placeholder { color: #94a3b8; }
 body.dark .lt-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
 body.dark .lt-chip--clear { color: #fca5a5; border-color: #7f1d1d; }
 body.dark .lt-count b { color: #93c5fd; }
@@ -815,6 +833,8 @@ body.dark .day-income { color: #4ade80; }
 body.dark .day-expense { color: #fca5a5; }
 @media (max-width: 480px) {
   .lt-datebox { flex: 1 1 150px; }
+  .lt-roundbox { flex: 1 1 100%; }
+  .lt-dates .lt-roundbox input[id] { flex: 1; width: auto !important; }
   .lt-chip { flex: 1 1 auto; padding: 0 10px; }
 }
 /* หน้าต่างรายวัน: โหมดมืดเดิมหัว/การ์ดยังเป็นสีขาว และพื้นโปร่งจนเห็นหน้าหลัง */

@@ -5374,7 +5374,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.55 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.56 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -12962,7 +12962,7 @@ function applyListFilter(type, containerId) {
   const total = Math.max((_listCache[type] || []).length, inView);
   const cnt = document.getElementById(`lt-count-${type}`);
   const on = _listFiltered(type);
-  const sum = on && !q && LIST_AMT[type] ? _listItems(type).reduce((s, r) => s + LIST_AMT[type](r), 0) : 0;
+  const sum = on && !q && LIST_AMT[type] ? _listItems(type).reduce((s, r) => s + _recAmt(type, r), 0) : 0;
   if (cnt) cnt.innerHTML = (on ? `<b>${escHtml(_listDateLabel(type))}</b> · ` : '') + (q || (on && type !== 'maintenance') ? `${q ? shown : inView} / ${total} รายการ` : `${on ? inView : total} รายการ`)
     + (sum ? ` · <span class="priv-amt">${fmtBaht(sum)}</span>` : '');
   // "No match" hint
@@ -13002,7 +13002,7 @@ function exportListCsv(type) {
   const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `superwealth-${LIST_LABELS[type]||type}-${_lf[type]?.date ? _listDateLabel(type).replace(/[ .]+/g,'-') : _todayKey()}.csv`;
+  a.download = `superwealth-${LIST_LABELS[type]||type}-${_listFiltered(type) ? _listDateLabel(type).replace(/[ .]+/g,'-') : _todayKey()}.csv`;
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(a.href);
   showToast(`📤 ส่งออก "${LIST_LABELS[type]||type}" สำเร็จ (${data.length} แถว)`, 'success');
@@ -13017,9 +13017,10 @@ async function _getData(types) {
 }
 const LIST_DATE = { truck:'pickupDate', income:'incomeDate', expense:'expenseDate', maintenance:'maintenanceDate', fuel:'fuelDate', invoice:'invoiceDate' };
 const LIST_AMT = { income: r => _detectAmount(r), expense: r => _detectAmount(r), fuel: r => +r.totalCost || 0, invoice: r => +r.total || 0 };
-const _lf = {};   // type → { mode:'day'|'month', date:'YYYY-MM-DD', unpaid:bool }
+const _lf = {};   // type → { mode:'day'|'month', date:'YYYY-MM-DD', unpaid:bool, round:'35' }
+const LIST_ROUND = { truck:1, income:1, expense:1 };   // v16.56 — หน้าที่หาตามรอบได้
 
-function _listFiltered(type) { const f = _lf[type]; return !!(f && (f.date || f.unpaid)); }
+function _listFiltered(type) { const f = _lf[type]; return !!(f && (f.date || f.unpaid || f.round)); }
 function _listRange(type) {   // [วันแรก, วันสุดท้าย] เป็นเลขวัน · null = ไม่ได้เลือก
   const f = _lf[type], n = f && _calDateNum(f.date);
   if (!n) return null;
@@ -13038,9 +13039,19 @@ function _tripPaid(t, maps) {
   const linked = (t.rowId && maps.byRow[t.rowId]) || maps.byRound[parseInt(t.tripRound)] || 0;
   return linked > 0 || ((parseFloat(t.freightCost) || 0) > 0 && t.paymentStatus === 'จ่ายแล้ว');
 }
+function _recRounds(type, r) {   // v16.56 — เลขรอบของรายการ (รายรับ 1 ใบแบ่งได้หลายรอบ)
+  return type === 'truck' ? [parseInt(r.tripRound)] : (type === 'income' ? _incomeParts(r) : [r]).map(p => parseInt(_incPartRound(p)));
+}
+function _recAmt(type, r) {   // หาตามรอบ: ใบที่แบ่งหลายรอบ นับเฉพาะส่วนของรอบนั้น
+  const rd = parseInt((_lf[type] || {}).round);
+  if (!rd || type !== 'income') return LIST_AMT[type](r);
+  return _incomeParts(r).reduce((s, p) => s + (parseInt(_incPartRound(p)) === rd ? _incPartAmt(p) : 0), 0);
+}
 function _listItems(type) {
   const all = _listCache[type] || [];
   if (!_listFiltered(type)) return all;
+  const rd = parseInt(_lf[type].round);
+  if (rd) return all.filter(r => _recRounds(type, r).includes(rd));
   const range = _listRange(type), maps = _lf[type].unpaid ? _incomeByTripMaps() : null;
   return all.filter(r => _inListRange(range, _recSpan(type, r)) && (!maps || !_tripPaid(r, maps)));
 }
@@ -13054,6 +13065,7 @@ function _listDayNums(type) {   // ทุกวันที่มีรายก
 function _isMaintExpense(r) { return _expCatParts(r).some(p => !_MNT_EXCLUDE_CAT.has(p.category)); }
 function _listDateLabel(type) {
   const f = _lf[type] || {}, out = [];
+  if (f.round) out.push('รอบ ' + parseInt(f.round));
   if (f.unpaid) out.push('ค้างจ่าย');
   if (f.date) out.push(f.mode === 'month' ? fmtDate(f.date).replace(/^\d+ /, '') : fmtDate(f.date));
   return out.join(' ');
@@ -13067,6 +13079,7 @@ function _nearListDay(type, dir) {
 }
 function _listDateBar(type) {
   return `<div class="lt-dates" id="lt-dates-${type}">
+      ${LIST_ROUND[type] ? `<label class="lt-roundbox"><span>รอบที่</span><input type="text" inputmode="numeric" maxlength="5" id="lt-round-${type}" placeholder="เช่น 35" autocomplete="off" oninput="pickListRound('${type}',this.value)"></label>` : ''}
       <button type="button" class="lt-step" onclick="stepListDate('${type}',-1)" title="วันก่อนหน้าที่มีรายการ" aria-label="วันก่อนหน้าที่มีรายการ">◀</button>
       <div class="lt-datebox"><input type="date" id="lt-date-${type}" onchange="pickListDate('${type}',this.value)"></div>
       <button type="button" class="lt-step" onclick="stepListDate('${type}',1)" title="วันถัดไปที่มีรายการ" aria-label="วันถัดไปที่มีรายการ">▶</button>
@@ -13087,13 +13100,20 @@ function _syncListDateBar(type) {
   bar.classList.toggle('has-date', !!f.date);
   const inp = document.getElementById(`lt-date-${type}`);
   if (inp && inp.value !== (f.date || '')) inp.value = f.date || '';
+  const rdEl = document.getElementById(`lt-round-${type}`);
+  if (rdEl) { if (rdEl.value !== (f.round || '')) rdEl.value = f.round || ''; rdEl.parentNode.classList.toggle('on', !!f.round); }
 }
 function _setListFilter(type, patch) {
-  _lf[type] = { mode: 'day', ...(_lf[type] || {}), ...patch };
+  _lf[type] = { mode: 'day', ...(_lf[type] || {}), round: '', ...patch };   // เลือกวันที่/ค้างจ่าย = เลิกหาตามรอบ
   _syncListDateBar(type);
   if (_listCache[type]) drawList(type);
 }
 function pickListDate(type, date, mode) { _setListFilter(type, mode ? { date, mode } : { date }); }
+function pickListRound(type, v) {   // v16.56 — หาตามรอบจากทุกวันที่ จึงล้างวันที่และคำค้นที่ค้างอยู่
+  const round = String(v).replace(/[๐-๙]/g, d => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d)).replace(/\D/g, '').replace(/^0+/, '');
+  const q = document.getElementById(`lt-input-${type}`); if (round && q) q.value = '';
+  _setListFilter(type, round ? { round, date: '', mode: 'day', unpaid: false } : {});
+}
 function toggleListMonth(type) {
   const f = _lf[type] || {}, on = f.date && f.mode === 'month';
   _setListFilter(type, { date: f.date || _todayKey(), mode: on ? 'day' : 'month' });
@@ -17679,7 +17699,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.55';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.56';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
