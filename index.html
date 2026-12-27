@@ -2576,7 +2576,7 @@
 
     /* The printable report document (captured by html2canvas) */
     .exp-doc {
-      background:#fff; color:#0f172a; width:794px; max-width:100%; margin:0 auto;
+      background:#fff; color:#0f172a; width:794px; margin:0 auto;   /* v16.54 — กว้างเท่า A4 เสมอ (มือถือเลื่อนซ้าย-ขวาดู) */
       padding:36px 40px; font-family:'Noto Sans Thai',Arial,sans-serif; box-sizing:border-box;
       box-shadow:0 4px 18px rgba(0,0,0,.18); border-radius:4px;
       position:relative;   /* v15.82 — anchor page-break markers */
@@ -5373,7 +5373,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.53 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.54 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -14007,7 +14007,7 @@ function _expAvailableMonths() {
   return [...set].sort().reverse();
 }
 function _expMonthLabel(ym) { const [y,m] = ym.split('-').map(Number); return `${CAL_TH_MONTHS[m-1]} ${y+543}`; }
-function _expExpenseCats() { const s = new Set(); (_master.expenseHistory||[]).forEach(r => { const c=(r.category||'').trim(); if (c) s.add(c); }); return [...s].sort(); }
+function _expExpenseCats() { const s = new Set(); (_master.expenseHistory||[]).flatMap(_expCatParts).forEach(p => { if (p.category) s.add(p.category); }); return [...s].sort(); }   // v16.54 — บิลหลายหมวดแยกเป็นหมวดจริง
 function _expToggleMonth(el) { const ym = el.dataset.ym; if (EXPORT_STATE.months.has(ym)) { EXPORT_STATE.months.delete(ym); el.classList.remove('on'); } else { EXPORT_STATE.months.add(ym); el.classList.add('on'); } }
 function _expToggleCat(el) { const c = el.dataset.cat; if (EXPORT_STATE.cats.has(c)) { EXPORT_STATE.cats.delete(c); el.classList.remove('on'); } else { EXPORT_STATE.cats.add(c); el.classList.add('on'); } }
 
@@ -14033,8 +14033,8 @@ function _expRenderOpts() {
     if (t === 'finance') {
       const cats = _expExpenseCats();
       extra = `<div class="exp-opt-label" style="margin-top:12px">ประเภท</div>
-        <label style="margin-right:16px;font-size:.85rem;font-weight:700"><input type="checkbox" checked onchange="EXPORT_STATE.incInc=this.checked"> 💰 รายรับ</label>
-        <label style="font-size:.85rem;font-weight:700"><input type="checkbox" checked onchange="EXPORT_STATE.incExp=this.checked"> 💸 รายจ่าย</label>
+        <label style="margin-right:16px;font-size:.85rem;font-weight:700"><input type="checkbox" ${EXPORT_STATE.incInc?'checked':''} onchange="EXPORT_STATE.incInc=this.checked"> 💰 รายรับ</label>
+        <label style="font-size:.85rem;font-weight:700"><input type="checkbox" ${EXPORT_STATE.incExp?'checked':''} onchange="EXPORT_STATE.incExp=this.checked"> 💸 รายจ่าย</label>
         ${cats.length ? `<div class="exp-opt-label" style="margin-top:12px">หมวดรายจ่าย <span style="font-weight:400;color:#94a3b8">(ไม่เลือก = ทุกหมวด)</span></div>
         <div>${cats.map(c => `<button type="button" class="exp-month-chip${EXPORT_STATE.cats.has(c)?' on':''}" data-cat="${escAttr(c)}" onclick="_expToggleCat(this)">${escHtml(c)}</button>`).join('')}</div>` : ''}`;
       // v15.45 — prune cats no longer available
@@ -14050,7 +14050,7 @@ function _expRenderOpts() {
     </div>`;
   }
 }
-function buildReport() {
+function buildReport(noScroll) {
   const pv = document.getElementById('exp-preview'); if (!pv) return;
   const t = EXPORT_STATE.type;
   let html = '';
@@ -14062,56 +14062,57 @@ function buildReport() {
   pv.innerHTML = html;
   const wrap = document.getElementById('exp-preview-wrap');
   if (wrap) { wrap.style.display = 'block'; wrap.scrollTop = 0; }
-  // v15.82 — จำลองหน้า A4 (วางเส้นแบ่งหน้า) หลัง layout เสร็จ
-  requestAnimationFrame(() => { try { _expPaginatePreview(); } catch(e) {} });
-  if (wrap) wrap.scrollIntoView({ behavior:'smooth', block:'start' });
+  _expPaginatePreview();   // v15.82 — แบ่งหน้า A4 (v16.54 — จุดตัดเดียวกับไฟล์ PDF)
+  if (wrap && !noScroll) wrap.scrollIntoView({ behavior:'smooth', block:'start' });
 }
-// v15.83 — วางเส้นแบ่งหน้าตามขอบ .exp-pg-block จริง (ตรงกับจุดตัดของ PDF → หัวตารางไม่ขาด)
+// v16.54 — แบ่งหน้า A4 จากความสูงจริง: ตารางยาวแยกที่ขอบแถว แล้วใส่หัวตารางซ้ำในหน้าถัดไป
+//   doc._pageTops = จุดเริ่มของแต่ละหน้า (px) ใช้ทั้งเส้นในตัวอย่างและการตัดหน้า PDF
 function _expPaginatePreview() {
   const doc = document.getElementById('exp-report-doc');
   if (!doc) return;
-  doc.querySelectorAll('.exp-pagebreak').forEach(e => e.remove());
-  const w = doc.offsetWidth || 794;
-  const pageH = w * 297 / 210;            // ความสูง 1 หน้า A4 ที่ความกว้างนี้
-  const blocks = [...doc.querySelectorAll('.exp-pg-block')];
-  if (!blocks.length) return;
-  const docTop = doc.getBoundingClientRect().top;
-  let pageStart = 0;          // ตำแหน่งบนสุดของหน้าปัจจุบัน (px จาก top ของ doc)
-  const marks = [];
-  blocks.forEach(b => {
-    const rb = b.getBoundingClientRect();
-    const top = rb.top - docTop, bottom = rb.bottom - docTop;
-    // บล็อกนี้ทำให้เกินหน้า → ขึ้นหน้าใหม่ก่อนบล็อกนี้ (ไม่ผ่ากลาง section/ตาราง)
-    if (bottom - pageStart > pageH && top > pageStart + 4) {
-      marks.push(top);
-      pageStart = top;
-    }
-  });
-  const total = marks.length + 1;
-  marks.forEach((y, i) => {
+  const pageH = doc.offsetWidth * 281 / 194;   // พื้นที่พิมพ์ A4 หลังหักขอบ 8 มม.
+  const y0 = doc.getBoundingClientRect().top;
+  const top = e => e.getBoundingClientRect().top - y0, bottom = e => e.getBoundingClientRect().bottom - y0;
+  const blocks = [...doc.querySelectorAll('.exp-pg-block')], tops = [0];
+  let start = 0, guard = 0;
+  for (let i = 0; i < blocks.length && guard++ < 3000; i++) {
+    const b = blocks[i];
+    if (bottom(b) - start <= pageH) continue;
+    const atTop = top(b) <= start + 4;
+    const rows = b.hasAttribute('data-flow') ? [...b.querySelectorAll('tbody > tr')] : [];
+    const heads = rows.filter(r => r.hasAttribute('data-u'));   // แถวแรกของแต่ละรายการ (คู่ไป-กลับ = 3 แถวติดกัน)
+    const fit = Math.min(heads.length - 1, heads.filter((r, k) => bottom(heads[k + 1] ? heads[k + 1].previousElementSibling : rows[rows.length - 1]) - start <= pageH).length);
+    if (fit >= (atTop ? 1 : 2)) {
+      const nb = b.cloneNode(false), tbl = b.querySelector('table'), nt = tbl.cloneNode(false), body = document.createElement('tbody');
+      const cont = b.querySelector('template');
+      nb.innerHTML = cont ? cont.innerHTML : '';
+      if (cont) nb.appendChild(cont.cloneNode(true));
+      nt.appendChild(tbl.tHead.cloneNode(true));
+      rows.slice(rows.indexOf(heads[fit])).forEach(r => body.appendChild(r));
+      nt.appendChild(body);
+      if (tbl.tFoot) nt.appendChild(tbl.tFoot);
+      nb.appendChild(nt);
+      b.after(nb);
+      blocks.splice(i + 1, 0, nb);
+      start = top(nb);
+    } else if (!atTop) { start = top(b); i--; }
+    else { start += pageH; i--; }   // ก้อนเดียวสูงเกินหน้าและแยกไม่ได้
+    tops.push(start);
+  }
+  doc._pageTops = tops;
+  tops.slice(1).forEach((y, i) => {
     const mk = document.createElement('div');
     mk.className = 'exp-pagebreak';
     mk.style.top = y + 'px';
-    mk.innerHTML = `<span class="exp-pb-lbl">— ขึ้นหน้า ${i + 2} / ${total} —</span>`;
+    mk.innerHTML = `<span class="exp-pb-lbl">— ขึ้นหน้า ${i + 2} / ${tops.length} —</span>`;
     doc.appendChild(mk);
   });
 }
-// v15.83 — แบ่งตารางยาวเป็นบล็อกต่อหน้า (แต่ละบล็อกมีหัวตารางของตัวเอง → PDF ตัดหน้าแล้วหัวไม่ขาด)
-//   headRow = '<tr>...</tr>', rowsArr = [row strings], footRow = '<tfoot>...</tfoot>' (เฉพาะบล็อกสุดท้าย)
-//   titleFn(isFirst) → HTML หัวข้อเหนือตาราง (โชว์ "(ต่อ)" ในบล็อกถัดไป)
-function _expPagedTable(headRow, rowsArr, footRow, titleFn, chunk, extraClass) {
-  rowsArr = rowsArr || [];
-  chunk = chunk || 14;
-  if (!rowsArr.length) return '';
-  let out = '';
-  for (let i = 0; i < rowsArr.length; i += chunk) {
-    const part = rowsArr.slice(i, i + chunk);
-    const isFirst = i === 0, isLast = i + chunk >= rowsArr.length;
-    const title = titleFn ? titleFn(isFirst) : '';
-    out += `<div class="exp-pg-block">${title}<table class="exp-tbl exp-tbl--formal${extraClass ? ' ' + extraClass : ''}">`
-         + `<thead>${headRow}</thead><tbody>${part.join('')}</tbody>${(isLast && footRow) ? footRow : ''}</table></div>`;
-  }
-  return out;
+// ตารางที่แบ่งหน้าได้ · titleFn(isFirst) → หัวข้อเหนือตาราง ("(ต่อ)" ในหน้าถัดไป)
+function _expPagedTable(headRow, rowsArr, footRow, titleFn, extraClass) {
+  if (!rowsArr || !rowsArr.length) return '';
+  return `<div class="exp-pg-block" data-flow>${titleFn(true)}<template>${titleFn(false)}</template><table class="exp-tbl exp-tbl--formal${extraClass ? ' ' + extraClass : ''}">`
+    + `<thead>${headRow}</thead><tbody>${rowsArr.map(r => r.replace('<tr', '<tr data-u')).join('')}</tbody>${footRow || ''}</table></div>`;
 }
 function _expDocWrap(title, range, bodyHtml) {
   const now = new Date();
@@ -14144,12 +14145,12 @@ function _expFinanceDoc() {
   const inRange = d => { const s = String(d||'').slice(0,10); return s && s >= from && s <= to; };
   const rows = []; let sumInc = 0, sumExp = 0;
   if (EXPORT_STATE.incInc) (_master.incomeHistory||[]).forEach(r => { if (!inRange(r.incomeDate)) return; const amt = _detectAmount(r); sumInc += amt; rows.push({ date:r.incomeDate, type:'รายรับ', doc:r.docNumber||'', item:r.incomeItem||'', party:r.customerName||'', amt, sign:'+' }); });
-  if (EXPORT_STATE.incExp) (_master.expenseHistory||[]).forEach(r => { if (!inRange(r.expenseDate)) return; const cat=(r.category||'').trim(); if (EXPORT_STATE.cats.size && !EXPORT_STATE.cats.has(cat)) return; const amt = _detectAmount(r); sumExp += amt; rows.push({ date:r.expenseDate, type:'รายจ่าย', doc:r.docNumber||'', item:cat||r.expenseDetail||'', party:r.vendor||'', amt, sign:'−' }); });
+  if (EXPORT_STATE.incExp) (_master.expenseHistory||[]).forEach(r => { if (!inRange(r.expenseDate)) return; let cat=(r.category||'').trim(), amt=_detectAmount(r); if (EXPORT_STATE.cats.size) { const ps=_expCatParts(r).filter(p => EXPORT_STATE.cats.has(p.category)); if (!ps.length) return; cat=[...new Set(ps.map(p => p.category))].join(' + '); amt=_money2(ps.reduce((s,p) => s+p.amount, 0)); } sumExp += amt; rows.push({ date:r.expenseDate, type:'รายจ่าย', doc:r.docNumber||'', item:cat||r.expenseDetail||'', party:r.vendor||'', amt, sign:'−' }); });
   rows.sort((a,b) => String(a.date).localeCompare(String(b.date)));
   // v15.83 — แบ่งตารางต่อหน้า หัวตารางซ้ำทุกหน้า
   const _fHead = `<tr><th>วันที่</th><th>ประเภท</th><th>เลขที่</th><th>รายการ</th><th>คู่ค้า</th><th class="num">จำนวนเงิน</th></tr>`;
   const _fRows = rows.map(r => `<tr><td>${fmtDate(r.date)}</td><td>${r.type}</td><td>${escHtml(r.doc)}</td><td>${escHtml(r.item)}</td><td>${escHtml(r.party)}</td><td class="num" style="color:${r.sign==='+'?'#059669':'#dc2626'};font-weight:700">${r.sign}${fmtBaht(r.amt)}</td></tr>`);
-  const _fTable = _expPagedTable(_fHead, _fRows, '', (first) => `<div class="exp-sec-title2">📋 รายการรายรับ-รายจ่าย${first ? ' · ' + rows.length + ' รายการ' : ' (ต่อ)'}</div>`, 18);
+  const _fTable = _expPagedTable(_fHead, _fRows, '', (first) => `<div class="exp-sec-title2">📋 รายการรายรับ-รายจ่าย${first ? ' · ' + rows.length + ' รายการ' : ' (ต่อ)'}</div>`);
   const body = rows.length ? `
     ${_fTable}
     <div class="exp-pg-block exp-kpi-row" style="grid-template-columns:repeat(3,1fr)">
@@ -14213,7 +14214,7 @@ function _expCalendarDoc() {
   // รวมข้ามเดือน: คู่ที่ขาไป/ขากลับอยู่คนละเดือน ก็รวมยอดเป็นรอบเดียว แสดงครั้งเดียว
   if (EXPORT_STATE.pairTrips) {
     const _monthSet = new Set(months);
-    const _eMaps = _tripExpenseByTrip();   // v16.41 — ใช้ยอดชุดเดียวกับหน้าสรุป
+    const _eMaps = _tripExpenseByTrip(_master.expenseHistory || []);   // v16.41 — ใช้ยอดชุดเดียวกับหน้าสรุป
     const _revOf = t => (typeof _tripRevenue === 'function') ? _tripRevenue(t) : (parseFloat(t.freightCost) || 0);
     const _expOf = t => (t.rowId && _eMaps.byRow[t.rowId]) || _eMaps.byRound[parseInt(t.tripRound)] || 0;
     const _b0 = n => '฿' + Math.round(n).toLocaleString('en-US');
@@ -14232,7 +14233,7 @@ function _expCalendarDoc() {
         const a = u.legs[0], b = u.legs[u.legs.length - 1];
         const route = `${escHtml(a.origin || a.originCustomer || '-')} → ${escHtml(b.destination || b.customerName || '-')}`;
         const cross = u.legs.length >= 2 && String(a.pickupDate||'').slice(0,7) !== String(b.pickupDate||'').slice(0,7)
-          ? ` <span style="color:#7c3aed;font-size:9px;font-weight:700">ข้ามเดือน (ยอดเต็ม · ตารางรายเดือนแบ่งตามเดือน)</span>` : '';
+          ? `<div style="color:#7c3aed;font-size:9px;font-weight:700;white-space:normal">ข้ามเดือน (ยอดเต็ม · ตารางรายเดือนแบ่งตามเดือน)</div>` : '';
         const pfc = u.pf > 0 ? '#047857' : (u.pf < 0 ? '#b91c1c' : '#475569');
         // แถวหัว = ยอดรวมของคู่ (ตัวหนา)
         const head = `<tr style="background:#eef4ff">
@@ -14259,12 +14260,10 @@ function _expCalendarDoc() {
           </tr>`;
         }).join('');
         return head + legs;
-      }).join('');
-      body += `<div class="exp-pg-block"><div class="exp-sec-title2">🔄 สรุปกำไรต่อ RT · ${_units.length} คู่</div>`
-        + `<table class="exp-tbl exp-tbl--formal exp-tbl--trip"><thead><tr><th class="num">RT</th><th>ขาไป → ขากลับ</th><th>เส้นทาง</th><th class="num">ค่าขนส่ง</th><th class="num">รายจ่าย</th><th class="num">กำไร</th></tr></thead>`
-        + `<tbody>${rws}</tbody>`
-        + `<tfoot><tr style="background:#eef2f7;font-weight:800"><td colspan="3" style="text-align:right">รวมกำไรจาก RT</td><td class="num">${_b0(tF)}</td><td class="num">${_b0(tE)}</td><td class="num" style="color:${tP>=0?'#047857':'#b91c1c'}">${_fpf(tP)}</td></tr></tfoot>`
-        + `</table></div>`;
+      });
+      body += _expPagedTable(`<tr><th class="num">RT</th><th>ขาไป → ขากลับ</th><th>เส้นทาง</th><th class="num">ค่าขนส่ง</th><th class="num">รายจ่าย</th><th class="num">กำไร</th></tr>`, rws,
+        `<tfoot><tr style="background:#eef2f7;font-weight:800"><td colspan="3" style="text-align:right">รวมกำไรจาก RT</td><td class="num">${_b0(tF)}</td><td class="num">${_b0(tE)}</td><td class="num" style="color:${tP>=0?'#047857':'#b91c1c'}">${_fpf(tP)}</td></tr></tfoot>`,
+        first => `<div class="exp-sec-title2">🔄 สรุปกำไรต่อ RT${first ? ` · ${_units.length} คู่` : ' (ต่อ)'}</div>`, 'exp-tbl--trip');
     } else {
       body += `<div class="exp-pg-block"><div class="exp-sec-title2">🔄 สรุปกำไรต่อ RT</div>`
         + `<div class="exp-empty" style="padding:14px;color:#94a3b8">— ยังไม่ได้จับคู่ RT ในเดือนที่เลือก · ไปจับคู่ขาไป-กลับในหน้า “บันทึกรถ → รายการเที่ยวรถ” ก่อน —</div></div>`;
@@ -14332,7 +14331,7 @@ function _expCalendarDoc() {
     }).sort((a,b) => (parseInt(a.tripRound)||0) - (parseInt(b.tripRound)||0));
     if (monthTrips.length) {
       // v16.28 — ค่าขนส่ง = รายได้จริงต่อเที่ยว (freightCost หรือรายรับที่ลิงก์รอบมา) + รายจ่ายต่อเที่ยว (ค่าเดินทางที่ลิงก์) + กำไรต่อเที่ยว
-      const _expMaps = _tripExpenseByTrip();
+      const _expMaps = _tripExpenseByTrip(_master.expenseHistory || []);
       const _revOf = t => (typeof _tripRevenue === 'function') ? _tripRevenue(t) : (parseFloat(t.freightCost) || 0);
       const _expOf = t => (t.rowId && _expMaps.byRow[t.rowId]) || _expMaps.byRound[parseInt(t.tripRound)] || 0;
       const _b0 = n => '฿' + Math.round(n).toLocaleString('en-US');    // v16.29 — บาทเต็ม (ไม่มีทศนิยม) ให้ช่องแคบลง ไม่ตกบรรทัด
@@ -14385,7 +14384,7 @@ function _expCalendarDoc() {
       const _hRow = `<tr><th class="num">รอบ</th><th>วันที่</th><th>ทะเบียน</th><th>ลูกค้า</th><th>เส้นทาง</th><th class="num">ค่าขนส่ง</th><th class="num">รายจ่าย</th><th class="num">กำไร</th><th class="num">สถานะ</th></tr>`;
       const _fRow = `<tfoot><tr style="background:#eef2f7;font-weight:800"><td colspan="5" style="text-align:right">รวม</td><td class="num">${_b0(sumFreight)}</td><td class="num">${_b0(sumExp)}</td><td class="num" style="color:${sumProfit>=0?'#047857':'#b91c1c'}">${_fmtPf(sumProfit)}</td><td></td></tr></tfoot>`;
       const _titleSuffix = _pairOn ? ' · 🔄 จับคู่ไป-กลับ' : '';
-      body += _expPagedTable(_hRow, trows, _fRow, (first) => `<div class="exp-sec-title2">📋 สรุปเที่ยวรถ ${_expMonthLabel(ym)}${first ? ' · ' + monthTrips.length + ' เที่ยว' + _titleSuffix : ' (ต่อ)'}</div>`, 14, 'exp-tbl--trip');
+      body += _expPagedTable(_hRow, trows, _fRow, (first) => `<div class="exp-sec-title2">📋 สรุปเที่ยวรถ ${_expMonthLabel(ym)}${first ? ' · ' + monthTrips.length + ' เที่ยว' + _titleSuffix : ' (ต่อ)'}</div>`, 'exp-tbl--trip');
     }
   });
   return _expDocWrap('ปฏิทินเที่ยวรถ', months.map(_expMonthLabel).join(' · '), body);
@@ -14394,18 +14393,22 @@ function _expFileName() {
   const map = { calendar:'ปฏิทินเที่ยวรถ', finance:'รายรับรายจ่าย', trips:'สรุปเที่ยวรถ', dashboard:'สรุปผลรวม' };
   return 'รายงาน-' + (map[EXPORT_STATE.type] || 'report') + '-' + _todayKey();
 }
-async function _expEnsureDoc() {
-  let node = document.getElementById('exp-report-doc');
-  if (!node) { buildReport(); node = document.getElementById('exp-report-doc'); }
-  return node;
+async function _expEnsureDoc() {   // v16.54 — สร้างใหม่ทุกครั้ง ไฟล์จึงตรงกับวันที่/ตัวเลือกล่าสุดเสมอ
+  try { await document.fonts.ready; } catch(e) {}
+  buildReport(true);
+  return document.getElementById('exp-report-doc');
 }
+// ข้ามส่วนที่ไม่เกี่ยวกับรายงานตอนถ่ายภาพ (เส้นแบ่งหน้า + หน้าอื่นของเว็บ) ให้เร็วขึ้น
+function _expSkipCapture(el) { return !!el.classList && (el.classList.contains('exp-pagebreak') || (el.classList.contains('tab-panel') && el.id !== 'tab-export')); }
 async function exportReportJPG() {
   if (typeof html2canvas === 'undefined') { showToast('⏳ กำลังโหลดไลบรารี... ลองอีกครั้ง', 'warning'); return; }
   const node = await _expEnsureDoc();
   if (!node) { showToast('กรุณากดดูตัวอย่างก่อน', 'warning'); return; }
   showLoading('กำลังสร้าง JPG...');
   try {
-    const canvas = await html2canvas(node, { scale: 2, backgroundColor: '#ffffff', useCORS: true, ignoreElements: el => el.classList && el.classList.contains('exp-pagebreak') });
+    const scale = Math.min(2, 30000 / node.offsetHeight);   // เบราว์เซอร์รับภาพสูงได้ไม่เกิน ~32,000px
+    if (scale < 1) showToast('รายงานยาวมาก ภาพ JPG จะไม่คมชัด แนะนำใช้ PDF', 'warning');
+    const canvas = await html2canvas(node, { scale, backgroundColor: '#ffffff', useCORS: true, ignoreElements: _expSkipCapture });
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/jpeg', 0.92);
     a.download = _expFileName() + '.jpg';
@@ -14419,37 +14422,16 @@ async function exportReportPDF() {
   if (!node) { showToast('กรุณากดดูตัวอย่างก่อน', 'warning'); return; }
   showLoading('กำลังสร้าง PDF...');
   try {
-    const scale = 2;
-    const canvas = await html2canvas(node, { scale, backgroundColor: '#ffffff', useCORS: true, ignoreElements: el => el.classList && el.classList.contains('exp-pagebreak') });
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit:'mm', format:'a4', orientation:'portrait' });
-    const pageW = pdf.internal.pageSize.getWidth();
-    const pageH = pdf.internal.pageSize.getHeight();
-    const margin = 8;
-    const usableW = pageW - margin * 2;
-    const pxPerMm = canvas.width / usableW;
-    const pageContentPx = (pageH - margin * 2) * pxPerMm;
-
-    // v15.42 — cut pages ONLY at .exp-pg-block boundaries (never split a table/section)
-    const docTop = node.getBoundingClientRect().top;
-    const blocks = [...node.querySelectorAll('.exp-pg-block')];
-    const cuts = blocks.map(b => (b.getBoundingClientRect().bottom - docTop) * scale)
-                       .filter(c => c > 0 && c < canvas.height);
-    cuts.push(canvas.height);
-
-    let startPx = 0, first = true, guard = 0;
-    while (startPx < canvas.height - 1 && guard++ < 100) {
-      let endPx = startPx + pageContentPx;
-      const fit = cuts.filter(c => c > startPx + 10 && c <= endPx);
-      if (fit.length) endPx = fit[fit.length - 1];          // last block boundary that fits
-      else endPx = Math.min(endPx, canvas.height);          // a block taller than page → hard cut
-      const sliceH = Math.min(endPx, canvas.height) - startPx;
-      const tmp = document.createElement('canvas');
-      tmp.width = canvas.width; tmp.height = sliceH;
-      tmp.getContext('2d').drawImage(canvas, 0, startPx, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
-      if (!first) pdf.addPage(); first = false;
-      pdf.addImage(tmp.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, usableW, sliceH / pxPerMm);
-      startPx = endPx;
+    const margin = 8, usableW = pdf.internal.pageSize.getWidth() - margin * 2;
+    const w = node.offsetWidth, H = node.offsetHeight, tops = node._pageTops || [0];
+    for (let i = 0; i < tops.length; i++) {   // v16.54 — ถ่ายทีละหน้า รายงานยาวไม่เกินขีดจำกัดขนาดภาพของเบราว์เซอร์
+      setLoadingText(`กำลังสร้าง PDF หน้า ${i + 1} / ${tops.length}...`);
+      const y = tops[i], ph = (i + 1 < tops.length ? tops[i + 1] : H) - y;
+      const canvas = await html2canvas(node, { scale: 2, backgroundColor: '#ffffff', useCORS: true, y, height: ph, ignoreElements: _expSkipCapture });
+      if (i) pdf.addPage();
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', margin, margin, usableW, ph * usableW / w);
     }
     pdf.save(_expFileName() + '.pdf');
     hideLoading(); showToast('✅ ดาวน์โหลด PDF สำเร็จ', 'success');
@@ -14534,14 +14516,8 @@ function renderTruckList(items) {
   const _pairs = (typeof _getTripPairs === 'function') ? _getTripPairs() : [];
   const _roundByRow = {}, _dateByRow = {};
   sorted.forEach(t => { if (t.rowId) { _roundByRow[t.rowId] = t.tripRound; _dateByRow[t.rowId] = (t.pickupDate || t.jobDate || ''); } });
-  // v14.16 — build expense lookup for header
-  const expenseByTrip = {};
-  (_master.expenseHistory || []).forEach(ex => {
-    const tripId = ex.linkedTripRowId;
-    if (!tripId) return;
-    const amt = parseFloat(ex.amount) || 0;
-    expenseByTrip[tripId] = (expenseByTrip[tripId] || 0) + amt;
-  });
+  // v16.54 — ค่าเที่ยว = เฉพาะค่าเดินทาง ชุดเดียวกับกราฟกำไรเที่ยวรถและ Report (เดิมนับค่ายาง/ค่าซ่อม/เงินเดือนในบิลเดียวกันด้วย)
+  const _tripExp = _tripExpenseByTrip(_master.expenseHistory || []);
   // v14.16 — summary header: total income / expense / trip rounds
   let sumIncome = 0, sumExpense = 0;
   const roundSet = new Set();
@@ -14549,7 +14525,7 @@ function renderTruckList(items) {
     const freight = parseFloat(r.freightCost) || 0;
     const linkedInc = _linkedInc(r);
     sumIncome += freight > 0 ? freight : linkedInc;
-    sumExpense += expenseByTrip[r.rowId] || 0;
+    sumExpense += (r.rowId && _tripExp.byRow[r.rowId]) || _tripExp.byRound[parseInt(r.tripRound)] || 0;
     if (r.tripRound) roundSet.add(r.tripRound);
   });
   // v16.13 — คู่ไป-กลับนับเป็น 1 รอบ: จำนวนรอบ = กลุ่มคู่ + เที่ยวเดี่ยว
@@ -14573,14 +14549,14 @@ function renderTruckList(items) {
       <div class="sw-stat sw-stat--expense">
         <div class="sw-stat-icon">💸</div>
         <div class="sw-stat-body">
-          <div class="sw-stat-label">รายจ่ายรวม</div>
+          <div class="sw-stat-label">ค่าเที่ยวรวม</div>
           <div class="sw-stat-value priv-amt">${fmtBaht(sumExpense)}</div>
         </div>
       </div>
       <div class="sw-stat sw-stat--${profitPositive ? 'profit' : 'loss'}">
         <div class="sw-stat-icon">${profitPositive ? '📈' : '📉'}</div>
         <div class="sw-stat-body">
-          <div class="sw-stat-label">${profitPositive ? 'กำไรสุทธิ' : 'ขาดทุนสุทธิ'}</div>
+          <div class="sw-stat-label">${profitPositive ? 'กำไรเที่ยวรถ' : 'ขาดทุนเที่ยวรถ'}</div>
           <div class="sw-stat-value priv-amt">${profitPositive ? '+' : ''}${fmtBaht(profit)}</div>
         </div>
       </div>
@@ -16299,9 +16275,9 @@ function _pairSeqMap() {
 function _pairNoOf(map, group) { return (map && map[[...group].sort().join('|')]) || 0; }
 
 // ค่าเดินทาง (รายจ่ายของเที่ยว) แยกตามรอบ — ใช้ตรรกะเดียวกับกราฟกำไรเที่ยวรถ
-function _tripExpenseByTrip() {
+function _tripExpenseByTrip(rows) {   // rows = ระบุชุดรายจ่ายเอง (รายการเที่ยวรถ/Report ใช้ข้อมูลล่าสุด)
   const maps = { byRow: {}, byRound: {} };
-  (window._sumRangeFrom ? _withOutOfRange(_sumData.expense, _master.expenseHistory, 'expenseDate') : (_master.expenseHistory || [])).forEach(en => {
+  (rows ? rows : window._sumRangeFrom ? _withOutOfRange(_sumData.expense, _master.expenseHistory, 'expenseDate') : (_master.expenseHistory || [])).forEach(en => {
     const amt = _tripExpAmount(en);
     if (amt > 0) _addTripAmt(maps, en, amt);
   });
@@ -17702,7 +17678,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.53';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.54';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
