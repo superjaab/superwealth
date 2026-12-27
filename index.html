@@ -1267,7 +1267,8 @@
       color: white; font-weight: 800; font-size: .75rem; flex-shrink: 0;
     }
     .dash-cust-info { flex: 1; min-width: 0; }
-    .dash-cust-name { font-size: .82rem; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dash-cust-name { font-size: .82rem; font-weight: 700; color: #0f172a; line-height: 1.4; overflow-wrap: anywhere; }   /* v16.55 — ชื่อลูกค้ายาว (ชื่อเดิม - ชื่อทางการ) ขึ้นบรรทัดใหม่ ไม่ดันหน้าให้ล้น */
+    .dash-3col > * { min-width: 0; }
     .dash-cust-sub { font-size: .68rem; color: #94a3b8; margin-top: 2px; }
     .dash-cust-amount { font-size: .85rem; font-weight: 800; color: #059669; flex-shrink: 0; }
     /* v15.05 — trip-count variant (used in 🚛 ทะเบียนที่ใช้บ่อย) */
@@ -5373,7 +5374,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.54 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.55 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -17678,7 +17679,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.54';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.55';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
