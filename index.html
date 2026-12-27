@@ -5373,7 +5373,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.52 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.53 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -10269,7 +10269,7 @@ function _incPartRound(p) {
   return (t && t.tripRound) || p.linkedTripRound || '-';
 }
 function _incRoundsText(r) {
-  if (!_isMultiTrip(r)) return r.linkedTripRound;
+  if (!_isMultiTrip(r)) return +r.linkedTripRound ? r.linkedTripRound : '';   // v16.53 — ไม่ผูกรอบ (ชีตเก็บ 0) = ไม่ต้องขึ้น "รอบ 0"
   return _incomeParts(r).filter(p => p.linkedTripRowId).map(p => '#' + _incPartRound(p)).join(', ');
 }
 
@@ -14778,7 +14778,7 @@ function renderIncomeList(items) {
     const trip = r.linkedTripRowId
       ? (_master.truckHistory || []).find(t => t.rowId === r.linkedTripRowId)
       : null;
-    const tripRound = (trip && trip.tripRound) || r.linkedTripRound || null;
+    const tripRound = (trip && trip.tripRound) || +r.linkedTripRound || null;
     const parts = _incomeParts(r);   // v16.35 — หลายรอบ
     // v15.48 — show the income's OWN date (วันที่รับ), not the linked trip's span
     const dateLabel = `📅 ${fmtDate(r.incomeDate)}${r.incomeTime ? ' ' + r.incomeTime : ''}`;
@@ -14849,7 +14849,7 @@ function renderExpenseList(items) {
     const trip = r.linkedTripRowId
       ? (_master.truckHistory || []).find(t => t.rowId === r.linkedTripRowId)
       : null;
-    const tripRound = (trip && trip.tripRound) || r.linkedTripRound || null;
+    const tripRound = (trip && trip.tripRound) || +r.linkedTripRound || null;
     // v15.48 — show the expense's OWN date (วันที่จ่าย), not the linked trip's span
     const dateLabel = `📅 ${fmtDate(r.expenseDate)}${r.expenseTime ? ' ' + r.expenseTime : ''}`;
     // Heuristic amount detection
@@ -17702,7 +17702,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.52';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.53';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
