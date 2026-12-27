@@ -282,9 +282,10 @@ module.exports = async function handler(req, res) {
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][rowIdIdx] || '').trim() === target) { foundIdx = i; break; }
     }
-    if (foundIdx < 0) {
+    if (foundIdx < 0) {   // v16.52
+      const tsCol = headers.indexOf('timestamp');
       for (let i = 1; i < rows.length; i++) {
-        if ((rows[i] || []).some(v => String(v||'').trim() === target)) { foundIdx = i; break; }
+        if (tsCol >= 0 && String(rows[i][tsCol] || '').trim() === target) { foundIdx = i; break; }
       }
     }
     if (foundIdx < 0) return res.status(404).json({ success:false, error:'rowId not found: ' + target });

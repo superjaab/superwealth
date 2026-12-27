@@ -5373,7 +5373,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.51 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.52 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -5392,6 +5392,10 @@
     <span id="live-clock" style="font-variant-numeric:tabular-nums;font-weight:600">--:--:--</span>
   </div>
   <!-- v14.16 — Login button moved to sidebar bottom-left -->
+  <!-- v16.52 — ดูบันทึกตามวันที่ -->
+  <button class="header-bell" id="day-book-btn" onclick="openDayBook()" title="ดูบันทึกตามวันที่" aria-label="ดูบันทึกตามวันที่" style="margin-left:8px">
+    📅
+  </button>
   <!-- Manual update check -->
   <button class="header-bell" onclick="checkForUpdate({manual:true})" title="ตรวจหาเวอร์ชันใหม่" style="margin-left:8px">
     🔄
@@ -8995,7 +8999,7 @@ function renderCapitalMovements() {
     const diff = current - initial;
     const diffColor = diff >= 0 ? '#059669' : '#dc2626';
     const diffSign  = diff >= 0 ? '+' : '';
-    const _dt = a.addedDate || (a.timestamp ? String(a.timestamp).slice(0,10) : '');
+    const _dt = _entryDate(a);   // v16.52 — วันที่ผู้ใช้เลือก (เดิมโชว์วันที่กดบันทึก)
     const dateLabel = _dt ? fmtDate(_dt) : '—';
     // v15.11 — Vertical detail rows
     const detailRows = [];
@@ -9010,9 +9014,9 @@ function renderCapitalMovements() {
     const nm  = a.accountName || '(ไม่ระบุชื่อ)';
     const actionBar = rid ? `
       <div style="display:flex;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;justify-content:flex-end;flex-wrap:wrap">
-        <button type="button" onclick="capEditBalance('${escAttr(rid)}','${escAttr(nm)}',${current})"
+        <button type="button" onclick="capEditBalance('${escAttr(rid)}','${escJs(nm)}',${current})"
                 style="background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;border-radius:8px;padding:7px 14px;font-size:.78rem;font-weight:700;cursor:pointer;font-family:inherit">✏️ ปรับยอด</button>
-        <button type="button" onclick="capDeleteAccount('${escAttr(rid)}','${escAttr(nm)}')"
+        <button type="button" onclick="capDeleteAccount('${escAttr(rid)}','${escJs(nm)}')"
                 style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:8px;padding:7px 14px;font-size:.78rem;font-weight:700;cursor:pointer;font-family:inherit">🗑 ลบ</button>
       </div>` : '';
     return `
@@ -9187,7 +9191,7 @@ async function quickSetVehicleValue(rowId, plate) {
   try {
     const r = await api('/api/update', {
       type: 'vehicle', rowId,
-      data: { ...vehicle, vehicleValue: value, purchaseDate: vehicle.purchaseDate || new Date().toISOString().slice(0,10) }
+      data: { ...vehicle, vehicleValue: value, purchaseDate: vehicle.purchaseDate || _todayKey() }
     });
     hideLoading();
     if (!r.success) { showToast('ไม่สำเร็จ: ' + (r.error||''), 'error'); return; }
@@ -9243,9 +9247,8 @@ async function loadCapital() {
   } catch (_) { list.innerHTML = skeletonList(3); }
   // 2. Fetch fresh in background
   try {
-    const res = await fetch('/api/get-data?type=capital');
-    const json = await res.json();
-    _capitalAccounts = ((json.data || {}).capital || []).filter(a => a.active !== 'false');
+    const D = await _getData('capital');   // v16.52 — โหลดพลาดต้องไม่ล้างบัญชีที่แสดงอยู่
+    _capitalAccounts = (D.capital || []).filter(a => String(a.active).toLowerCase() !== 'false');   // ชีตส่ง TRUE/FALSE ตัวใหญ่
     renderCapitalKPIs();
     renderCapitalList();
     renderCapitalMovements();   // v15.37 — refresh รายการเงินทุน after edit/delete
@@ -9325,7 +9328,7 @@ function renderCapitalMetrics(m) {
 
   // ── 3) Monthly Cash Flow (avg 3 months) ──
   const now = new Date();
-  const m3Cutoff = new Date(now.getFullYear(), now.getMonth() - 3, now.getDate()).toISOString().slice(0,10);
+  const m3Cutoff = _swdpToISO(new Date(now.getFullYear(), now.getMonth() - 3, now.getDate()));
   const inc3m = (_master.incomeHistory||[]).filter(r => (r.incomeDate||'') >= m3Cutoff)
     .reduce((s,r) => s + _detectAmount(r), 0);
   const exp3m = (_master.expenseHistory||[]).filter(r => (r.expenseDate||'') >= m3Cutoff)
@@ -9566,7 +9569,7 @@ async function capAddAccount() {
 function _setCapDateToday() {
   const el = document.getElementById('cap-new-date');
   if (!el) return;
-  const today = new Date().toISOString().slice(0,10);
+  const today = _todayKey();
   if (el._flatpickr) el._flatpickr.setDate(today, false);
   else el.value = today;
 }
@@ -9611,7 +9614,7 @@ function capDeleteAccount(rowId, name) {
 function renderCapitalAnalytics() {
   // Burn rate (30-day average expense)
   const now = new Date();
-  const cutoff = new Date(now.getTime() - 30*86400000).toISOString().slice(0,10);
+  const cutoff = _numToDateKey(_calDateNum(_todayKey()) - 30);
   const recent30Expense = (_master.expenseHistory || [])
     .filter(r => (r.expenseDate || '') >= cutoff)
     .reduce((s, r) => s + _detectAmount(r), 0);
@@ -9656,7 +9659,7 @@ function renderCapitalTrendChart() {
   const now = new Date();
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(d.toISOString().slice(0,7));
+    months.push(_swdpToISO(d).slice(0,7));   // v16.52 — เดิมแปลงเป็นเวลา UTC เดือนเลยเลื่อนไป 1 เดือน
   }
   const incomeByMonth = {}, expenseByMonth = {};
   months.forEach(m => { incomeByMonth[m]=0; expenseByMonth[m]=0; });
@@ -10072,7 +10075,9 @@ async function loadMasterData() {
     try { refreshKpiChips(); } catch {}   // v15.94 — อัปเดต KPI สรุปสดบน header ทุกครั้งที่โหลด/รีเฟรช
   } catch (e) { console.warn('Master data load failed:', e); }
 }
-function escAttr(s) { return String(s||'').replace(/"/g, '&quot;'); }
+function escAttr(s) { return String(s||'').replace(/&/g, '&amp;').replace(/"/g, '&quot;'); }
+// v16.52 — ข้อความที่ใส่ใน onclick="fn('...')" : ชื่อที่มี ' หรือ \ เดิมทำให้ปุ่มกดไม่ได้
+function escJs(s) { return escAttr(String(s||'').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\r\n]+/g, ' ')); }
 
 // v15.94 — KPI สรุปสดบน header: เที่ยววันนี้ · ค้างจ่าย · รายรับเดือนนี้ (คลิกเด้งไปหน้าที่เกี่ยว)
 function refreshKpiChips() {
@@ -10094,7 +10099,7 @@ function refreshKpiChips() {
   box.innerHTML =
       `<button type="button" class="kpi-chip" onclick="switchTab('truck')" title="ไปหน้าเที่ยวรถ">`
     +   `<span class="kpi-ico">🚚</span><span class="kpi-label">เที่ยวทั้งหมด</span><span class="kpi-val">${totalTrips}</span></button>`
-    + `<button type="button" class="kpi-chip kpi-warn" onclick="switchTab('truck')" title="ดูเที่ยวที่ยังค้างจ่าย">`
+    + `<button type="button" class="kpi-chip kpi-warn" onclick="showUnpaidTrips()" title="ดูเที่ยวที่ยังค้างจ่าย">`
     +   `<span class="kpi-ico">⏰</span><span class="kpi-label">ค้างจ่าย</span><span class="kpi-val">${unpaidCnt} เที่ยว</span></button>`;
 }
 
@@ -10808,24 +10813,18 @@ async function loadBellAlerts() {
   body.innerHTML = '<div class="bell-dd-empty">⏳ กำลังโหลด...</div>';
   try {
     // Fetch vehicles, drivers, invoices for expiry/overdue checks
-    const [v,d,i] = await Promise.all([
-      fetch('/api/get-data?type=vehicle').then(r=>r.json()).catch(()=>({})),
-      fetch('/api/get-data?type=driver').then(r=>r.json()).catch(()=>({})),
-      fetch('/api/get-data?type=invoice').then(r=>r.json()).catch(()=>({}))
-    ]);
-    const today = new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Bangkok'}));
+    const D = await _getData('vehicle,driver,invoice');   // v16.52 — โหลดพลาด = แจ้งว่าโหลดไม่สำเร็จ (เดิมขึ้น "ไม่มีรายการแจ้งเตือน")
     const alerts = [];
     const addAlert = (level, icon, text) => alerts.push({ level, icon, text });
     const checkDate = (dateStr, label, dangerDays=7, warnDays=30) => {
-      if (!dateStr) return;
-      const dt = new Date(dateStr);
-      if (isNaN(dt)) return;
-      const diff = Math.floor((dt - today) / 86400000);
-      if (diff < 0)              addAlert('danger', '🚨', `${label} หมดอายุแล้ว ${-diff} วัน (${dateStr})`);
-      else if (diff <= dangerDays) addAlert('danger', '⚠️', `${label} จะหมดอายุใน ${diff} วัน (${dateStr})`);
-      else if (diff <= warnDays)   addAlert('warning', '⏰', `${label} จะหมดอายุใน ${diff} วัน (${dateStr})`);
+      const diff = daysUntil(dateStr);
+      if (diff === null) return;
+      const when = diff === 0 ? 'หมดอายุวันนี้' : `จะหมดอายุใน ${diff} วัน`;
+      if (diff < 0)              addAlert('danger', '🚨', `${label} หมดอายุแล้ว ${-diff} วัน (${fmtDate(dateStr)})`);
+      else if (diff <= dangerDays) addAlert('danger', '⚠️', `${label} ${when} (${fmtDate(dateStr)})`);
+      else if (diff <= warnDays)   addAlert('warning', '⏰', `${label} ${when} (${fmtDate(dateStr)})`);
     };
-    ((v.data||{}).vehicle||[]).forEach(x => {
+    (D.vehicle||[]).forEach(x => {
       const p = x.plateNumber || '?';
       checkDate(x.regExpiry,        `🚛 ${p} - ภาษีรถ`);
       checkDate(x.prbExpiry,        `🚛 ${p} - พ.ร.บ.`);
@@ -10833,13 +10832,11 @@ async function loadBellAlerts() {
       checkDate(x.inspectionExpiry, `🚛 ${p} - พาสปอร์ตรถ`);
       checkDate(x.cargoInsuranceExpiry, `📦 ${p} - ประกันภัยสินค้า`);
     });
-    ((d.data||{}).driver||[]).forEach(x => {
-      if (x.licExpiry || x['lic-exp']) checkDate(x.licExpiry || x['lic-exp'], `👤 ${x.name||'?'} - ใบขับขี่`);
-    });
-    ((i.data||{}).invoice||[]).forEach(x => {
+    (D.driver||[]).forEach(x => checkDate(x.licenseExpiry, `👤 ${x.driverName||'?'} - ใบขับขี่`));   // v16.52 — เดิมอ่านชื่อช่องผิด ใบขับขี่เลยไม่เคยเตือน
+    (D.invoice||[]).forEach(x => {
       if ((x.status||x.invoiceStatus) === 'รอชำระ' && (x.dueDate||x.invoiceDue)) {
-        const dt = new Date(x.dueDate||x.invoiceDue);
-        if (!isNaN(dt) && dt < today) {
+        const left = daysUntil(x.dueDate||x.invoiceDue);
+        if (left !== null && left < 0) {
           addAlert('danger','💰',`ใบเสร็จ ${x.invoiceNumber||x.number||''} เกินกำหนดชำระแล้ว`);
         }
       }
@@ -10862,8 +10859,8 @@ async function loadBellAlerts() {
 }
 
 function setDefaultDates() {
-  const today = new Date().toISOString().slice(0, 10);
-  const now   = new Date().toTimeString().slice(0, 5);
+  const today = _todayKey();   // v16.52 — วันที่ไทย (เดิมก่อน 7 โมงเช้าได้วันเมื่อวาน)
+  const now   = _bkkNow().slice(11, 16);
   ['t-jobDate','t-pickupDate','i-incomeDate','e-expenseDate','mnt-date','fuel-date','inv-date'].forEach(id => {
     const el = document.getElementById(id); if (!el) return;
     // v14.17 — use Flatpickr API so altInput display stays in sync
@@ -11989,8 +11986,8 @@ function renderQuickDefaultsAdmin() {
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
               <span style="font-weight:800;color:#0f172a;font-size:.88rem">📋 ${escHtml(t.name || '(ไม่มีชื่อ)')}</span>
               <span style="margin-left:auto;display:flex;gap:6px">
-                <button type="button" onclick="renameQuickTemplate('${escAttr(k)}','${escAttr(t.id)}')" style="background:#dbeafe;color:#1d4ed8;border:none;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:.75rem;font-family:inherit">✏️ เปลี่ยนชื่อ</button>
-                <button type="button" onclick="if(confirm('ลบเทมเพลต \\'${escAttr(t.name||'')}\\' ?'))deleteQuickTemplate('${escAttr(k)}','${escAttr(t.id)}')" style="background:#fee2e2;color:#b91c1c;border:none;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:.75rem;font-family:inherit">🗑 ลบ</button>
+                <button type="button" onclick="renameQuickTemplate('${escJs(k)}','${escAttr(t.id)}')" style="background:#dbeafe;color:#1d4ed8;border:none;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:.75rem;font-family:inherit">✏️ เปลี่ยนชื่อ</button>
+                <button type="button" onclick="if(confirm('ลบเทมเพลต \\'${escAttr(t.name||'')}\\' ?'))deleteQuickTemplate('${escJs(k)}','${escAttr(t.id)}')" style="background:#fee2e2;color:#b91c1c;border:none;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:.75rem;font-family:inherit">🗑 ลบ</button>
               </span>
             </div>
             <div>${chips}</div>
@@ -12442,11 +12439,7 @@ function _optimisticRemove(type, rowId) {
     const cid = _LIST_CONTAINER[type], rn = _LIST_RENDERER[type];
     const el = cid && document.getElementById(cid);
     const fn = rn && window[rn];
-    if (el && fn) {
-      el.innerHTML = _listCache[type].length ? fn(_listCache[type])
-        : (typeof emptyStateHtml === 'function' ? emptyStateHtml(type) : '');
-      if (typeof applyListFilter === 'function') applyListFilter(type, cid);
-    }
+    if (el && fn) drawList(type);   // v16.52 — คงวันที่ที่เลือกไว้
   }
   // Capital types
   if ((type === 'capital' || type === 'capitalMovement') && Array.isArray(_capitalAccounts)) {
@@ -12498,7 +12491,7 @@ async function confirmDel() {
 // Helper for render functions — render kebab (3-dot) menu
 function renderRecActions(type, rowId, label) {
   if (!rowId) return '';
-  const safe = String(label||'').replace(/'/g,'&#39;').replace(/"/g,'&quot;');
+  const safe = escJs(label);
   return `<button class="rc-kebab" onclick="toggleKebab(event, this)" aria-label="ตัวเลือก">⋮</button>
     <div class="rc-menu" onclick="event.stopPropagation()">
       <div class="rc-menu-item"        onclick="closeAllKebabs();onEditClick('${type}','${rowId}')"><span class="ic">✏️</span>แก้ไข</div>
@@ -12896,13 +12889,13 @@ const LIST_LABELS = {
 const CSV_COLS = {
   truck:   ['pickupDate','deliveryDate','tripRound','plateNumber','driverName','customerName','origin','destination','cargoList','cargoWeight','freightCost','paymentStatus','jobStatus','remark'],
   income:  ['incomeDate','docNumber','customerName','incomeItem','amount','whtRate','whtAmount','paymentMethod','linkedTripRound','remark'],
-  expense: ['expenseDate','category','plateNumber','vendor','expenseDetail','amount','paymentMethod','linkedTripRound','remark'],
+  expense: ['expenseDate','docNumber','category','plateNumber','vendor','expenseDetail','amount','paymentMethod','linkedTripRound','remark'],
   vehicle: ['plateNumber','vehicleType','brand','model','year','loadCapacity','regExpiry','prbExpiry','insuranceExpiry','inspectionExpiry','assignedDriver','assignedDriverPhone','notes'],
   driver:  ['driverName','driverPhone','idCard','licenseType','licenseExpiry','address','notes'],
-  customer:['customerName','contactPerson','customerPhone','taxId','address','notes'],
-  maintenance:['maintenanceDate','plateNumber','maintenanceType','vendor','detail','cost','nextDueDate','remark'],
-  fuel:    ['fuelDate','plateNumber','liters','pricePerLiter','totalCost','odometer','station','remark'],
-  invoice: ['invoiceDate','invoiceNumber','customerName','items','subtotal','vat','total','status','remark']
+  customer:['customerName','contactName','phone','taxId','address','notes'],
+  maintenance:['maintenanceDate','plateNumber','maintenanceType','vendor','description','cost','nextDueDate','notes'],
+  fuel:    ['fuelDate','plateNumber','liters','pricePerLiter','totalCost','odometerKm','fuelStation','notes'],
+  invoice: ['invoiceDate','invoiceNumber','customerName','items','subtotal','vatAmount','total','status','notes']
 };
 const CSV_HEAD_TH = {
   pickupDate:'วันรับสินค้า', deliveryDate:'วันส่งสินค้า', tripRound:'รอบเที่ยว', plateNumber:'ทะเบียนรถ',
@@ -12913,11 +12906,11 @@ const CSV_HEAD_TH = {
   vehicleType:'ประเภทรถ', brand:'ยี่ห้อ', model:'รุ่น', year:'ปี', loadCapacity:'น้ำหนักบรรทุก',
   regExpiry:'ทะเบียนหมดอายุ', prbExpiry:'พรบหมดอายุ', insuranceExpiry:'ประกันหมดอายุ', inspectionExpiry:'พาสปอร์ตรถหมดอายุ',
   assignedDriver:'คนขับประจำ', assignedDriverPhone:'เบอร์คนขับ', driverPhone:'เบอร์โทร', idCard:'เลขบัตรปชช',
-  licenseType:'ประเภทใบขับขี่', licenseExpiry:'ใบขับขี่หมดอายุ', address:'ที่อยู่', contactPerson:'ผู้ติดต่อ',
-  customerPhone:'เบอร์โทร', taxId:'เลขผู้เสียภาษี', maintenanceDate:'วันที่ซ่อม', maintenanceType:'ประเภทซ่อม',
-  detail:'รายละเอียด', cost:'ค่าใช้จ่าย', nextDueDate:'ครบกำหนดครั้งหน้า', fuelDate:'วันที่', liters:'ลิตร',
-  pricePerLiter:'ราคา/ลิตร', totalCost:'รวมเงิน', odometer:'เลขไมล์', station:'ปั๊ม', invoiceDate:'วันที่',
-  invoiceNumber:'เลขใบเสร็จ', items:'รายการ', subtotal:'ยอดก่อนภาษี', vat:'ภาษี', total:'รวม', status:'สถานะ'
+  licenseType:'ประเภทใบขับขี่', licenseExpiry:'ใบขับขี่หมดอายุ', address:'ที่อยู่', contactName:'ผู้ติดต่อ', notes:'หมายเหตุ',
+  phone:'เบอร์โทร', taxId:'เลขผู้เสียภาษี', maintenanceDate:'วันที่ซ่อม', maintenanceType:'ประเภทซ่อม',
+  description:'รายละเอียด', cost:'ค่าใช้จ่าย', nextDueDate:'ครบกำหนดครั้งหน้า', fuelDate:'วันที่', liters:'ลิตร',
+  pricePerLiter:'ราคา/ลิตร', totalCost:'รวมเงิน', odometerKm:'เลขไมล์', fuelStation:'ปั๊ม', invoiceDate:'วันที่',
+  invoiceNumber:'เลขใบเสร็จ', items:'รายการ', subtotal:'ยอดก่อนภาษี', vatAmount:'ภาษี', total:'รวม', status:'สถานะ'
 };
 
 function ensureListToolbar(type, containerId) {
@@ -12939,8 +12932,11 @@ function ensureListToolbar(type, containerId) {
     <button class="lt-export" onclick="exportListCsv('${type}')" title="ส่งออก CSV (Excel)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
       <span>Export</span>
-    </button>`;
+    </button>${LIST_DATE[type] ? _listDateBar(type) : ''}`;
   list.parentNode.insertBefore(tb, list);
+  const dateEl = document.getElementById(`lt-date-${type}`);
+  if (dateEl) { _swdpAttach(dateEl); dateEl._swdpMarks = () => new Set(_listDayNums(type).map(_numToDateKey)); }
+  _syncListDateBar(type);
 }
 
 function applyListFilter(type, containerId) {
@@ -12958,9 +12954,16 @@ function applyListFilter(type, containerId) {
     c.style.display = match ? '' : 'none';
     if (match) shown++;
   });
-  const total = (_listCache[type] || []).length;
+  // v16.52 — นับเป็นรายการจริง (การ์ดคู่ไป-กลับ = 2, ไม่นับแถบสรุป) + ช่วงวันที่ที่เลือก + ยอดรวม
+  const recs = c => c.classList.contains('record-card') ? 1 : c.querySelectorAll('.record-card').length;
+  const inView = cards.reduce((s, c) => s + recs(c), 0);
+  if (q) shown = cards.reduce((s, c) => s + (c.style.display === 'none' ? 0 : recs(c)), 0);
+  const total = Math.max((_listCache[type] || []).length, inView);
   const cnt = document.getElementById(`lt-count-${type}`);
-  if (cnt) cnt.textContent = q ? `${shown} / ${total} รายการ` : `${total} รายการ`;
+  const on = _listFiltered(type);
+  const sum = on && !q && LIST_AMT[type] ? _listItems(type).reduce((s, r) => s + LIST_AMT[type](r), 0) : 0;
+  if (cnt) cnt.innerHTML = (on ? `<b>${escHtml(_listDateLabel(type))}</b> · ` : '') + (q || (on && type !== 'maintenance') ? `${q ? shown : inView} / ${total} รายการ` : `${on ? inView : total} รายการ`)
+    + (sum ? ` · <span class="priv-amt">${fmtBaht(sum)}</span>` : '');
   // "No match" hint
   let nm = document.getElementById(`lt-nomatch-${type}`);
   if (q && shown === 0 && cards.length) {
@@ -12984,7 +12987,7 @@ function clearListFilter(type, containerId) {
 // Generic CSV export from the in-memory list cache (covers all 9 types).
 function exportListCsv(type) {
   if (typeof requireAuth === 'function' && !requireAuth()) return;
-  const data = _listCache[type] || [];
+  const data = _listItems(type);   // v16.52 — ส่งออกเฉพาะวัน/เดือนที่เลือกอยู่
   if (!data.length) { showToast('ไม่มีข้อมูลให้ส่งออก','warning'); return; }
   const cols = CSV_COLS[type] || Object.keys(data[0]);
   const escCell = v => {
@@ -12998,10 +13001,132 @@ function exportListCsv(type) {
   const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `superwealth-${LIST_LABELS[type]||type}-${new Date().toISOString().slice(0,10)}.csv`;
+  a.download = `superwealth-${LIST_LABELS[type]||type}-${_lf[type]?.date ? _listDateLabel(type).replace(/[ .]+/g,'-') : _todayKey()}.csv`;
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(a.href);
   showToast(`📤 ส่งออก "${LIST_LABELS[type]||type}" สำเร็จ (${data.length} แถว)`, 'success');
+}
+
+// ═══ v16.52 — เลือกวันที่ในหน้ารายการ: กดวันที่ → ขึ้นเฉพาะรอบ/รายการของวันนั้น (หรือทั้งเดือน) ═══
+async function _getData(types) {
+  const res = await fetch('/api/get-data?type=' + types);
+  const json = await res.json();
+  if (!json.success) throw new Error(json.error || 'โหลดข้อมูลไม่สำเร็จ');
+  return json.data || {};
+}
+const LIST_DATE = { truck:'pickupDate', income:'incomeDate', expense:'expenseDate', maintenance:'maintenanceDate', fuel:'fuelDate', invoice:'invoiceDate' };
+const LIST_AMT = { income: r => _detectAmount(r), expense: r => _detectAmount(r), fuel: r => +r.totalCost || 0, invoice: r => +r.total || 0 };
+const _lf = {};   // type → { mode:'day'|'month', date:'YYYY-MM-DD', unpaid:bool }
+
+function _listFiltered(type) { const f = _lf[type]; return !!(f && (f.date || f.unpaid)); }
+function _listRange(type) {   // [วันแรก, วันสุดท้าย] เป็นเลขวัน · null = ไม่ได้เลือก
+  const f = _lf[type], n = f && _calDateNum(f.date);
+  if (!n) return null;
+  if (f.mode !== 'month') return [n, n];
+  const [y, m] = f.date.split('-').map(Number);
+  return [Date.UTC(y, m - 1, 1) / 86400000, Date.UTC(y, m, 0) / 86400000];
+}
+// ช่วงวันของรายการ — เที่ยวรถนับทุกวันตั้งแต่ออกรอบถึงวันส่ง
+function _recSpan(type, r) {
+  if (type === 'truck') { const s = _getTripSpan(r); return s && [s.startNum, s.endNum]; }
+  const n = _calDateNum(r[LIST_DATE[type]]);
+  return n === null ? null : [n, n];
+}
+function _inListRange(range, span) { return !range || !!(span && span[0] <= range[1] && span[1] >= range[0]); }
+function _tripPaid(t, maps) {
+  const linked = (t.rowId && maps.byRow[t.rowId]) || maps.byRound[parseInt(t.tripRound)] || 0;
+  return linked > 0 || ((parseFloat(t.freightCost) || 0) > 0 && t.paymentStatus === 'จ่ายแล้ว');
+}
+function _listItems(type) {
+  const all = _listCache[type] || [];
+  if (!_listFiltered(type)) return all;
+  const range = _listRange(type), maps = _lf[type].unpaid ? _incomeByTripMaps() : null;
+  return all.filter(r => _inListRange(range, _recSpan(type, r)) && (!maps || !_tripPaid(r, maps)));
+}
+function _listDayNums(type) {   // ทุกวันที่มีรายการ (จุดในปฏิทิน + ปุ่ม ◀ ▶)
+  const days = new Set();
+  const add = s => { if (s) for (let n = s[0]; n <= s[1]; n++) days.add(n); };
+  (_listCache[type] || []).forEach(r => add(_recSpan(type, r)));
+  if (type === 'maintenance') (_master.expenseHistory || []).forEach(r => { if (_isMaintExpense(r)) add(_recSpan('expense', r)); });
+  return [...days].sort((a, b) => a - b);
+}
+function _isMaintExpense(r) { return _expCatParts(r).some(p => !_MNT_EXCLUDE_CAT.has(p.category)); }
+function _listDateLabel(type) {
+  const f = _lf[type] || {}, out = [];
+  if (f.unpaid) out.push('ค้างจ่าย');
+  if (f.date) out.push(f.mode === 'month' ? fmtDate(f.date).replace(/^\d+ /, '') : fmtDate(f.date));
+  return out.join(' ');
+}
+// วันใกล้สุดก่อน/หลังช่วงที่เลือก ที่มีรายการ
+function _nearListDay(type, dir) {
+  const today = _calDateNum(_todayKey()), r = _listRange(type) || (dir < 0 ? [today + 1, today + 1] : [today, today]);
+  const days = _listDayNums(type);
+  const n = dir < 0 ? days.filter(x => x < r[0]).pop() : days.find(x => x > r[1]);
+  return n === undefined ? '' : _numToDateKey(n);
+}
+function _listDateBar(type) {
+  return `<div class="lt-dates" id="lt-dates-${type}">
+      <button type="button" class="lt-step" onclick="stepListDate('${type}',-1)" title="วันก่อนหน้าที่มีรายการ" aria-label="วันก่อนหน้าที่มีรายการ">◀</button>
+      <div class="lt-datebox"><input type="date" id="lt-date-${type}" onchange="pickListDate('${type}',this.value)"></div>
+      <button type="button" class="lt-step" onclick="stepListDate('${type}',1)" title="วันถัดไปที่มีรายการ" aria-label="วันถัดไปที่มีรายการ">▶</button>
+      <button type="button" class="lt-chip" data-lf="today" onclick="pickListDate('${type}',_todayKey(),'day')">วันนี้</button>
+      <button type="button" class="lt-chip" data-lf="month" onclick="toggleListMonth('${type}')">ทั้งเดือน</button>
+      ${type === 'truck' ? `<button type="button" class="lt-chip" data-lf="unpaid" onclick="toggleListUnpaid()">⏰ ค้างจ่าย</button>` : ''}
+      <button type="button" class="lt-chip lt-chip--clear" data-lf="clear" onclick="resetListDate('${type}')">✕ ดูทั้งหมด</button>
+    </div>`;
+}
+function _syncListDateBar(type) {
+  const bar = document.getElementById(`lt-dates-${type}`);
+  if (!bar) return;
+  const f = _lf[type] || {}, on = { today: f.date === _todayKey() && f.mode !== 'month', month: !!f.date && f.mode === 'month', unpaid: !!f.unpaid };
+  bar.querySelectorAll('[data-lf]').forEach(b => {
+    if (b.dataset.lf === 'clear') b.style.display = _listFiltered(type) ? '' : 'none';
+    else { b.classList.toggle('on', on[b.dataset.lf]); b.setAttribute('aria-pressed', on[b.dataset.lf]); }
+  });
+  bar.classList.toggle('has-date', !!f.date);
+  const inp = document.getElementById(`lt-date-${type}`);
+  if (inp && inp.value !== (f.date || '')) inp.value = f.date || '';
+}
+function _setListFilter(type, patch) {
+  _lf[type] = { mode: 'day', ...(_lf[type] || {}), ...patch };
+  _syncListDateBar(type);
+  if (_listCache[type]) drawList(type);
+}
+function pickListDate(type, date, mode) { _setListFilter(type, mode ? { date, mode } : { date }); }
+function toggleListMonth(type) {
+  const f = _lf[type] || {}, on = f.date && f.mode === 'month';
+  _setListFilter(type, { date: f.date || _todayKey(), mode: on ? 'day' : 'month' });
+}
+function toggleListUnpaid() { _setListFilter('truck', { unpaid: !(_lf.truck || {}).unpaid }); }
+function resetListDate(type) { _setListFilter(type, { date: '', mode: 'day', unpaid: false }); }
+function stepListDate(type, dir) {
+  const k = _nearListDay(type, dir);
+  if (!k) { showToast(dir < 0 ? 'ไม่มีรายการก่อนหน้านี้แล้ว' : 'ไม่มีรายการหลังจากนี้แล้ว', 'info'); return; }
+  pickListDate(type, k);
+}
+function _noListDateHtml(type) {
+  const f = _lf[type] || {}, prev = f.date && _nearListDay(type, -1), next = f.date && _nearListDay(type, 1);
+  const btn = (k, t) => k ? `<button type="button" class="lt-chip" onclick="pickListDate('${type}','${k}')">${t}</button>` : '';
+  const lab = k => f.mode === 'month' ? fmtDate(k).replace(/^\d+ /, '') : fmtDate(k);
+  return `<div class="empty-state lt-noday">
+    <div class="empty-state-title">ไม่มี${LIST_LABELS[type] || 'รายการ'} ${escHtml(_listDateLabel(type))}</div>
+    <div class="lt-noday-btns">${btn(prev, '◀ ' + lab(prev))}${btn(next, lab(next) + ' ▶')}<button type="button" class="lt-chip" onclick="resetListDate('${type}')">ดูทั้งหมด</button></div>
+  </div>`;
+}
+// วาดลิสต์จากข้อมูลที่โหลดไว้แล้ว ตามวันที่ที่เลือก
+function drawList(type) {
+  const cid = _LIST_CONTAINER[type], el = document.getElementById(cid), fn = window[_LIST_RENDERER[type]];
+  if (!el || !fn) return;
+  const items = _listItems(type);
+  // ประวัติซ่อมดึงจากรายจ่ายมารวมด้วย จึงต้องเรียก renderer แม้ไม่มีรายการของตัวเอง
+  el.innerHTML = (items.length || type === 'maintenance' ? fn(items) : '') || (_listFiltered(type) ? _noListDateHtml(type) : emptyStateHtml(type));
+  applyListFilter(type, cid);
+}
+function showUnpaidTrips() {   // ป้าย "ค้างจ่าย" บนหัวเว็บ → เฉพาะเที่ยวที่ยังไม่ได้เงิน
+  switchTab('truck');
+  _lf.truck = { mode: 'day', date: '', unpaid: true };
+  document.querySelector(`.inner-btn[onclick*="'truck','list'"]`)?.click();
+  _syncListDateBar('truck');
 }
 
 async function loadList(type, containerId, renderFn) {
@@ -13010,14 +13135,9 @@ async function loadList(type, containerId, renderFn) {
   ensureListToolbar(type, containerId);   // v14.47 — search + count + export
   el.innerHTML = skeletonList(5);
   try {
-    const res  = await fetch(`/api/get-data?type=${type}`);
-    const json = await res.json();
-    const items = (json.data||{})[type] || [];
+    const items = (await _getData(type))[type] || [];   // v16.52 — เซิร์ฟเวอร์ตอบ error ต้องบอกว่าโหลดไม่สำเร็จ (เดิมขึ้น "ยังไม่มีข้อมูล")
     _listCache[type] = items;     // cache for edit/delete lookup
-    // v15.81 — เรียก renderFn เสมอ (บาง list เช่นประวัติซ่อม ดึงรายการจากแหล่งอื่นมารวมด้วย)
-    const _rendered = renderFn(items);
-    el.innerHTML = _rendered || emptyStateHtml(type);
-    applyListFilter(type, containerId);   // re-apply active search + refresh count
+    drawList(type);
     // update registries for datalist
     if (type==='vehicle')  { REG.vehicles=items;  populateDl('plate-dl', items.map(v=>v.plateNumber)); }
     if (type==='customer') { REG.customers=items; populateDl('cust-dl', items.map(c=>c.customerName)); }
@@ -13043,12 +13163,12 @@ function resetFields(ids) {
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────
 function daysUntil(d) {
-  if (!d) return null;
-  return Math.floor((new Date(d) - new Date()) / 86400000);
+  const n = _calDateNum(d);   // v16.52 — นับเป็นวันเต็มตามวันที่ไทย (เดิมคลาดไป 1 วัน: หมดวันนี้ขึ้นว่าหมดแล้ว)
+  return n === null ? null : n - _calDateNum(_todayKey());
 }
 function expiryBadge(d, label) {
-  if (!d) return '';
   const days = daysUntil(d);
+  if (days === null) return '';
   const cls = days<0 ? 'exp-expired' : days<=7 ? 'exp-critical' : days<=30 ? 'exp-warning' : 'exp-ok';
   const txt = days<0 ? `${label}: หมดแล้ว ${Math.abs(days)} วัน` : days===0 ? `${label}: วันนี้!` : `${label}: อีก ${days} วัน`;
   return `<span class="exp-badge ${cls}">${txt}</span>`;
@@ -13342,7 +13462,7 @@ function renderMaintenanceList(items) {
   // 1) บันทึกซ่อมจริง
   (items || []).forEach(m => entries.push({
     sort: String(m.maintenanceDate || m.timestamp || ''),
-    html: `<div class="record-card" style="border-left-color:#E65100">
+    html: `<div class="record-card" data-row-id="${escAttr(m.rowId||'')}" style="border-left-color:#E65100">
       <div class="rc-title">🔧 ${escHtml(m.maintenanceType||'ซ่อมบำรุง')} — ${escHtml(m.plateNumber||'-')}</div>
       <div class="rc-sub"><span>📅 ${fmtDate(m.maintenanceDate)}</span><span>${fmtBaht(m.cost)}</span><span>${escHtml(m.vendor||'')}</span>${m.odometerKm?`<span>🛣 ${fmtNum(m.odometerKm)} กม.</span>`:''}</div>
       ${m.description?`<div class="rc-sub" style="margin-top:3px">📝 ${escHtml(m.description)}</div>`:''}
@@ -13352,7 +13472,9 @@ function renderMaintenanceList(items) {
     </div>`
   }));
   // 2) รายจ่ายหมวดอื่น (ไม่ใช่ค่าเดินทาง/เงินเดือน) — แตกตามหมวดจริง
+  const _range = _listRange('maintenance');
   (_master.expenseHistory || []).forEach(r => {
+    if (!_inListRange(_range, _recSpan('expense', r))) return;   // v16.52 — ตามวันที่ที่เลือก
     const parts = (typeof _expCatParts === 'function') ? _expCatParts(r) : [{ category: r.category || 'อื่นๆ', amount: _detectAmount(r) }];
     parts.forEach(p => {
       if (_MNT_EXCLUDE_CAT.has(p.category)) return;
@@ -13407,10 +13529,10 @@ function resetFuel() {
   setDefaultDates();
 }
 function renderFuelList(items) {
-  return [...items].reverse().map(f=>`
-    <div class="record-card" style="border-left-color:#F57F17">
-      <div class="rc-title">⛽ ${f.plateNumber||'-'} — ${fmtDate(f.fuelDate)}</div>
-      <div class="rc-sub"><span>${fmtNum(f.liters)} ลิตร</span><span>฿${fmtNum(f.pricePerLiter,2)}/ลิตร</span><span>${fmtBaht(f.totalCost)}</span><span>${f.fuelStation||''}</span></div>
+  return _byDateDesc(items, 'fuelDate', 'fuelTime').map(f=>`
+    <div class="record-card" data-row-id="${escAttr(f.rowId||'')}" style="border-left-color:#F57F17">
+      <div class="rc-title">⛽ ${escHtml(f.plateNumber||'-')} — ${fmtDate(f.fuelDate)}</div>
+      <div class="rc-sub"><span>${fmtNum(f.liters)} ลิตร</span><span>฿${fmtNum(f.pricePerLiter,2)}/ลิตร</span><span>${fmtBaht(f.totalCost)}</span><span>${escHtml(f.fuelStation||'')}</span></div>
       ${renderRecActions('fuel', f.rowId || f.timestamp,`${f.plateNumber||''} - ${fmtDate(f.fuelDate)}`)}
     </div>`).join('');
 }
@@ -13632,7 +13754,7 @@ function submitInvoice() {
 }
 function resetInvoice() {
   resetFields(['inv-number','inv-payee','inv-payee-plate','inv-bank','inv-notes','inv-customer','inv-due']);
-  const today = new Date().toISOString().slice(0,10);
+  const today = _todayKey();
   ['inv-date','inv-paydate'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -13650,10 +13772,10 @@ function resetInvoice() {
 function renderInvoiceList(items) {
   const sBg={'รอชำระ':'#FFF9C4','ชำระแล้ว':'#E8F5E9','เกินกำหนด':'#FFEBEE','ยกเลิก':'#F5F5F5'};
   const sFg={'รอชำระ':'#F57F17','ชำระแล้ว':'#2E7D32','เกินกำหนด':'#C62828','ยกเลิก':'#9E9E9E'};
-  return [...items].reverse().map(inv=>`
-    <div class="record-card" style="border-left-color:#006064">
-      <div class="rc-title">📋 ${inv.invoiceNumber||'-'} <span style="font-size:.72rem;padding:2px 8px;border-radius:10px;background:${sBg[inv.status]||'#F5F5F5'};color:${sFg[inv.status]||'#616161'}">${inv.status||'รอชำระ'}</span></div>
-      <div class="rc-sub"><span>📅 ${fmtDate(inv.invoiceDate)}</span><span>🏢 ${inv.customerName||'-'}</span><span style="font-weight:700;color:var(--blue)">${fmtBaht(inv.total)}</span></div>
+  return _byDateDesc(items, 'invoiceDate', 'timestamp').map(inv=>`
+    <div class="record-card" data-row-id="${escAttr(inv.rowId||'')}" style="border-left-color:#006064">
+      <div class="rc-title">📋 ${escHtml(inv.invoiceNumber||'-')} <span style="font-size:.72rem;padding:2px 8px;border-radius:10px;background:${sBg[inv.status]||'#F5F5F5'};color:${sFg[inv.status]||'#616161'}">${inv.status||'รอชำระ'}</span></div>
+      <div class="rc-sub"><span>📅 ${fmtDate(inv.invoiceDate)}</span><span>🏢 ${escHtml(inv.customerName||'-')}</span><span style="font-weight:700;color:var(--blue)">${fmtBaht(inv.total)}</span></div>
       ${inv.dueDate?`<div class="rc-sub" style="margin-top:3px">ครบกำหนด: ${fmtDate(inv.dueDate)}</div>`:''}
       ${renderRecActions('invoice', inv.rowId || inv.timestamp,inv.invoiceNumber||'')}
     </div>`).join('');
@@ -13903,8 +14025,8 @@ function _expRenderOpts() {
       <label style="font-size:.85rem;font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" ${EXPORT_STATE.pairTrips?'checked':''} onchange="EXPORT_STATE.pairTrips=this.checked;var w=document.getElementById('exp-preview-wrap');if(w&&w.style.display!=='none')buildReport()"> 🔄 รวม RT <span style="font-weight:400;color:#94a3b8">(รวมขาไป+ขากลับเป็นแถวเดียว แสดงตัวเลขรวม)</span></label>
     </div>`;
   } else {
-    const today = new Date().toISOString().slice(0,10);
-    const monthAgo = new Date(Date.now() - 30*86400000).toISOString().slice(0,10);
+    const today = _todayKey();
+    const monthAgo = _numToDateKey(_calDateNum(today) - 30);
     EXPORT_STATE.dateFrom = EXPORT_STATE.dateFrom || monthAgo;
     EXPORT_STATE.dateTo   = EXPORT_STATE.dateTo   || today;
     let extra = '';
@@ -14270,7 +14392,7 @@ function _expCalendarDoc() {
 }
 function _expFileName() {
   const map = { calendar:'ปฏิทินเที่ยวรถ', finance:'รายรับรายจ่าย', trips:'สรุปเที่ยวรถ', dashboard:'สรุปผลรวม' };
-  return 'รายงาน-' + (map[EXPORT_STATE.type] || 'report') + '-' + new Date().toISOString().slice(0,10);
+  return 'รายงาน-' + (map[EXPORT_STATE.type] || 'report') + '-' + _todayKey();
 }
 async function _expEnsureDoc() {
   let node = document.getElementById('exp-report-doc');
@@ -14343,14 +14465,10 @@ async function loadAlerts(force) {
   if (!el) return;
   el.innerHTML = '<div class="sum-empty">⏳ กำลังโหลด...</div>';
   try {
-    const [vR,dR,iR] = await Promise.all([
-      fetch('/api/get-data?type=vehicle').then(r=>r.json()),
-      fetch('/api/get-data?type=driver').then(r=>r.json()),
-      fetch('/api/get-data?type=invoice').then(r=>r.json())
-    ]);
-    renderAlerts(el, vR.data?.vehicle||[], dR.data?.driver||[], iR.data?.invoice||[]);
+    const D = await _getData('vehicle,driver,invoice');
+    renderAlerts(el, D.vehicle||[], D.driver||[], D.invoice||[]);
   } catch(e) {
-    el.innerHTML = `<div class="sum-empty">❌ โหลดไม่สำเร็จ: ${e.message}</div>`;
+    el.innerHTML = `<div class="sum-empty">❌ โหลดไม่สำเร็จ: ${escHtml(e.message)}</div>`;
     _alertLoaded = false;
   }
 }
@@ -14361,16 +14479,16 @@ function renderAlerts(el, vehicles, drivers, invoices) {
       .forEach(([d,label]) => {
         if (!d) return;
         const days = daysUntil(d);
-        if (days <= 30) alerts.push({ days, icon:'🚛', title:`${v.plateNumber} — ${label}`, sub:`หมดอายุ: ${fmtDate(d)}`, tab:'vehicle' });
+        if (days !== null && days <= 30) alerts.push({ days, icon:'🚛', title:`${v.plateNumber} — ${label}`, sub:`หมดอายุ: ${fmtDate(d)}`, tab:'vehicle' });
       });
   });
   drivers.forEach(d => {
     if (!d.licenseExpiry) return;
     const days = daysUntil(d.licenseExpiry);
-    if (days <= 30) alerts.push({ days, icon:'👤', title:`${d.driverName} — ใบขับขี่ ${d.licenseType||''}`, sub:`หมดอายุ: ${fmtDate(d.licenseExpiry)}`, tab:'driver' });
+    if (days !== null && days <= 30) alerts.push({ days, icon:'👤', title:`${d.driverName} — ใบขับขี่ ${d.licenseType||''}`, sub:`หมดอายุ: ${fmtDate(d.licenseExpiry)}`, tab:'driver' });
   });
   invoices.filter(inv=>inv.status==='รอชำระ'||inv.status==='เกินกำหนด').forEach(inv=>{
-    const days = inv.dueDate ? daysUntil(inv.dueDate) : 999;
+    const days = daysUntil(inv.dueDate) ?? 999;
     alerts.push({ days, icon:'💵', title:`${inv.invoiceNumber} — ${inv.customerName}`, sub:`${inv.status} | ${fmtBaht(inv.total)}`, tab:'invoice', isInv:true });
   });
   if (alerts.length === 0) {
@@ -14386,7 +14504,7 @@ function renderAlerts(el, vehicles, drivers, invoices) {
       ${alerts.map(a=>`
         <div class="alert-item ${getClass(a)}" onclick="switchTab('${a.tab}',document.querySelector('[onclick*=\\'${a.tab}\\']'))" style="cursor:pointer">
           <div class="alert-item-left"><span class="alert-icon">${a.icon}</span>
-            <div><div class="alert-title">${a.title}</div><div class="alert-sub">${a.sub}</div></div>
+            <div><div class="alert-title">${escHtml(a.title)}</div><div class="alert-sub">${escHtml(a.sub)}</div></div>
           </div>
           <span class="alert-badge">${getLabel(a)}</span>
         </div>`).join('')}
@@ -14437,7 +14555,8 @@ function renderTruckList(items) {
   // v16.13 — คู่ไป-กลับนับเป็น 1 รอบ: จำนวนรอบ = กลุ่มคู่ + เที่ยวเดี่ยว
   const _pairGroups = _pairs.filter(g => g.length >= 2);
   const _pairedRows = new Set(_pairGroups.flat());
-  let unitRounds = _pairGroups.length;
+  const _shownIds = new Set(sorted.map(r => r.rowId));
+  let unitRounds = _pairGroups.filter(g => g.some(id => _shownIds.has(id))).length;   // v16.52 — นับเฉพาะคู่ที่แสดงอยู่
   sorted.forEach(r => { if (!_pairedRows.has(r.rowId)) unitRounds++; });
   // v15.09 — Redesigned summary header (4 cards: รายรับ / รายจ่าย / กำไรสุทธิ / เที่ยว)
   const profit = sumIncome - sumExpense;
@@ -14648,8 +14767,13 @@ function _reloadTruckList() {
   if (el) { el.innerHTML = renderTruckList(items); if (typeof applyListFilter === 'function') applyListFilter('truck', 'truck-list'); }
 }
 
+// v16.52 — ใหม่สุดก่อน ตามวันที่ของรายการ (เดิมเรียงตามลำดับที่กดบันทึก)
+function _byDateDesc(items, dKey, tKey) {
+  const k = r => String(r[dKey] || '') + ' ' + String(r[tKey] || '').padStart(5, '0');
+  return [...items].reverse().sort((a, b) => k(b).localeCompare(k(a)));
+}
 function renderIncomeList(items) {
-  return [...items].reverse().map(r => {
+  return _byDateDesc(items, 'incomeDate', 'incomeTime').map(r => {
     // ─── Resolve linked trip ───
     const trip = r.linkedTripRowId
       ? (_master.truckHistory || []).find(t => t.rowId === r.linkedTripRowId)
@@ -14721,7 +14845,7 @@ function renderIncomeList(items) {
 
 // ─── RENDER EXPENSE LIST ───────────────────────────────────────────────────────
 function renderExpenseList(items) {
-  return [...items].reverse().map(r => {
+  return _byDateDesc(items, 'expenseDate', 'expenseTime').map(r => {
     const trip = r.linkedTripRowId
       ? (_master.truckHistory || []).find(t => t.rowId === r.linkedTripRowId)
       : null;
@@ -14874,7 +14998,7 @@ function updateTireModalSummary() {
       sBox.className = 'tm-sel-chips';
       sBox.innerHTML = keys.map(id => {
         const label = selectedTires[id];
-        return `<span class="tm-sel-chip">${escHtml(label)}<button onclick="togTire('${id}','${escAttr(label)}')" aria-label="ลบ">×</button></span>`;
+        return `<span class="tm-sel-chip">${escHtml(label)}<button onclick="togTire('${id}','${escJs(label)}')" aria-label="ลบ">×</button></span>`;
       }).join('');
     }
   }
@@ -15056,6 +15180,7 @@ function _autoTripStatus(r) {
   if (endNum === null) return 'กำลังขนส่ง';
   return endNum < todayNum ? 'ส่งแล้ว' : 'กำลังขนส่ง';
 }
+function _todayKey() { return _bkkNow().slice(0, 10); }   // v16.52 — วันนี้ตามเวลาไทย YYYY-MM-DD
 function _bkkNow() { return new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Bangkok' }); }   // "2026-12-27 09:05:12"
 let _plateStartsCache = null, _plateStartsSrc = null;
 function _nextTripStart(t) {   // วันออกรอบถัดไปของรถคันเดียวกัน
@@ -15370,7 +15495,53 @@ function _buildMonthGridWeeks(_calYear, _calMonth, trips) {
   return html;
 }
 
+// ═══ v16.52 — ดูบันทึกตามวันที่ (เปิดได้จากทุกหน้า): รอบรถ + รายรับ + รายจ่ายของวันนั้น ═══
+async function openDayBook(dateKey) {
+  if (!requireAuth()) return;
+  if (!(_master.truckHistory || []).length) {
+    showLoading('กำลังโหลดข้อมูล...');
+    try { await loadMasterData(); } finally { hideLoading(); }
+  }
+  if ((_master.truckHistory || []).length) _calTrips = _master.truckHistory;
+  _calPlate = '';   // ดูทุกคัน ไม่ติดตัวกรองจากหน้าปฏิทิน
+  const pf = document.getElementById('cal-plate-filter'); if (pf && pf.value) { pf.value = ''; renderCalendar(); }
+  openCalDay(dateKey || _todayKey());
+}
+function _dayBookNums() {
+  const days = new Set();
+  _calTrips.forEach(t => { const s = _recSpan('truck', t); if (s) for (let n = s[0]; n <= s[1]; n++) days.add(n); });
+  ['income', 'expense'].forEach(k => (_master[k + 'History'] || []).forEach(r => { const s = _recSpan(k, r); if (s) days.add(s[0]); }));
+  return [...days].sort((a, b) => a - b);
+}
+function stepDayBook(dateKey, dir) {
+  const cur = _calDateNum(dateKey), days = _dayBookNums();
+  const n = dir < 0 ? days.filter(x => x < cur).pop() : days.find(x => x > cur);
+  if (n === undefined) { showToast(dir < 0 ? 'ไม่มีบันทึกก่อนหน้านี้แล้ว' : 'ไม่มีบันทึกหลังจากนี้แล้ว', 'info'); return; }
+  openCalDay(_numToDateKey(n));
+}
+function _dayBookNav(dateKey) {
+  return `<div class="lt-dates has-date day-nav">
+    <button type="button" class="lt-step" onclick="stepDayBook('${dateKey}',-1)" title="วันก่อนหน้าที่มีบันทึก" aria-label="วันก่อนหน้าที่มีบันทึก">◀</button>
+    <div class="lt-datebox"><input type="date" id="day-book-date" value="${dateKey}" onchange="if(this.value)openCalDay(this.value)"></div>
+    <button type="button" class="lt-step" onclick="stepDayBook('${dateKey}',1)" title="วันถัดไปที่มีบันทึก" aria-label="วันถัดไปที่มีบันทึก">▶</button>
+    <button type="button" class="lt-chip${dateKey === _todayKey() ? ' on' : ''}" onclick="openCalDay(_todayKey())">วันนี้</button>
+  </div>`;
+}
+function _dayBookMoney(dateKey) {
+  const list = (type, sign, title, rowOf) => {
+    const rows = _byDateDesc((_master[type + 'History'] || []).filter(r => String(r[type + 'Date'] || '').slice(0, 10) === dateKey), type + 'Date', type + 'Time');
+    const sum = rows.reduce((s, r) => s + _detectAmount(r), 0);
+    return `<div class="day-sec"><span>${title} ${rows.length} รายการ</span><b class="priv-amt day-${type}">${rows.length ? sign + fmtBaht(sum) : ''}</b></div>`
+      + rows.map(r => `<button type="button" class="day-row" onclick="goToRecord('${type}','${escJs(r.rowId)}')">
+          <span class="day-row-main"><b class="priv-data">${escHtml(rowOf(r) || '-')}</b><small>${escHtml([r[type + 'Time'], r.docNumber, _incRoundsText(r) && 'รอบ ' + _incRoundsText(r)].filter(Boolean).join(' · '))}</small></span>
+          <span class="priv-amt day-${type}">${sign}${fmtBaht(_detectAmount(r))}</span></button>`).join('');
+  };
+  return list('income', '+', '💰 รายรับ', r => [r.customerName, r.incomeItem].filter(Boolean).join(' · '))
+       + list('expense', '−', '💸 รายจ่าย', r => [r.category, r.vendor || r.expenseDetail].filter(Boolean).join(' · '));
+}
 function openCalDay(dateKey, focusRowId) {
+  const _modal = document.getElementById('cal-day-modal');
+  if (_modal.parentNode !== document.body) document.body.appendChild(_modal);   // v16.52 — เปิดได้จากทุกหน้า
   // Apply plate filter to lookups
   const tripsAll = _calPlate ? _calTrips.filter(t => (t.plateNumber||'') === _calPlate) : _calTrips;
   const targetNum = _calDateNum(dateKey);
@@ -15410,11 +15581,7 @@ function openCalDay(dateKey, focusRowId) {
 
   const body = document.getElementById('cal-modal-body');
   if (matches.length === 0) {
-    body.innerHTML = `<div class="cal-empty" style="padding:32px 18px;text-align:center;color:#94a3b8">
-      <div style="font-size:2.4rem;margin-bottom:6px">🌤️</div>
-      <div style="font-weight:700;color:#475569;margin-bottom:4px">ว่างทั้งวัน</div>
-      <div style="font-size:.85rem">ไม่มีเที่ยวรถในวันนี้ ${_calPlate ? 'ของ ' + _calPlate : ''}</div>
-    </div>`;
+    body.innerHTML = _dayBookNav(dateKey) + `<div class="day-sec"><span>🚛 ไม่มีรอบรถวันนี้ ${_calPlate ? 'ของ ' + escHtml(_calPlate) : ''}</span></div>` + _dayBookMoney(dateKey);
   } else {
     // Helper to format a date number as "DD/MM"
     const fmtDM = n => {
@@ -15427,7 +15594,7 @@ function openCalDay(dateKey, focusRowId) {
            <span>🚛 รายละเอียดเที่ยวรถ</span>
            <button type="button" onclick="openCalDay('${dateKey}')" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:8px;padding:6px 12px;font-size:.84rem;font-weight:700;cursor:pointer;font-family:inherit">📋 ดูทั้งวัน</button>
          </div>`
-      : `<div style="font-size:.92rem;color:#64748b;padding:0 4px 12px">พบ <b style="color:#0f172a">${matches.length}</b> เที่ยวรถในวันนี้</div>`;
+      : _dayBookNav(dateKey) + `<div class="day-sec"><span>🚛 รอบรถ ${matches.length} รอบ</span></div>`;
     body.innerHTML = headerHtml +
     matches.map(({trip, kind, span}) => {
       const cls = _calStatusClass(trip);
@@ -15453,9 +15620,10 @@ function openCalDay(dateKey, focusRowId) {
       const lbl = (trip.plateNumber || '-') + (trip.tripRound ? ' รอบ ' + trip.tripRound : '');
       const actionBar = rid ? `
         <div class="cal-trip-actions" style="display:flex;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;justify-content:flex-end;flex-wrap:wrap">
+          <button type="button" class="lt-chip" onclick="goToRecord('truck','${escJs(rid)}')">📋 เปิดในรายการ</button>
           <button type="button" onclick="event.stopPropagation();_calEditTrip('${escAttr(rid)}')"
                   style="background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;border-radius:8px;padding:9px 18px;font-size:.92rem;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:4px">✏️ แก้ไข</button>
-          <button type="button" onclick="event.stopPropagation();onDeleteClick('truck','${escAttr(rid)}','${escAttr(lbl)}')"
+          <button type="button" onclick="event.stopPropagation();onDeleteClick('truck','${escAttr(rid)}','${escJs(lbl)}')"
                   style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:8px;padding:9px 18px;font-size:.92rem;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:4px">🗑 ลบ</button>
         </div>` : '';
       return `
@@ -15479,12 +15647,19 @@ function openCalDay(dateKey, focusRowId) {
             const src = fc > 0 ? '' : ' <span style="color:#94a3b8;font-size:.82rem;font-weight:600">🔗 จากรายรับ</span>';
             return `<div class="cal-trip-row">💰 <b>ค่าขนส่ง:</b> ${fmtBaht(rev)}${src}</div>`;
           })()}
+          ${(() => {   // v16.52 — รายจ่ายที่บันทึกไว้ของรอบนี้
+            const ex = trip.rowId ? (_master.expenseHistory || []).filter(e => e.linkedTripRowId === trip.rowId) : [];
+            return ex.length ? `<div class="cal-trip-row">💸 <b>รายจ่ายของรอบ:</b> <span class="priv-amt">${fmtBaht(ex.reduce((s, e) => s + _detectAmount(e), 0))}</span> · ${ex.length} รายการ</div>` : '';
+          })()}
           ${trip.remark       ? `<div class="cal-trip-row" style="color:#94a3b8;font-size:.9rem">📝 ${escHtml(trip.remark)}</div>` : ''}
           ${actionBar}
         </div>`;
-    }).join('');
+    }).join('') + (focused ? '' : _dayBookMoney(dateKey));
   }
-  document.getElementById('cal-day-modal').classList.add('show');
+  const _nav = document.getElementById('day-book-date');
+  if (_nav) { _swdpAttach(_nav); _nav._swdpMarks = () => new Set(_dayBookNums().map(_numToDateKey)); }
+  _modal.querySelector('.cal-modal-box').scrollTop = 0;
+  _modal.classList.add('show');
 }
 function closeCalDay() {
   document.getElementById('cal-day-modal').classList.remove('show');
@@ -16223,8 +16398,11 @@ function _pnlRender() {
 }
 // v15.71 — ไปที่รายการในลิสต์ (สลับแท็บ → list view → เลื่อนหา + ไฮไลต์) เผื่อ list ยังโหลดไม่เสร็จก็ลองซ้ำ
 function goToRecord(type, rowId) {
-  closeDrill(); closeBankCheck();
+  closeDrill(); closeBankCheck(); closeCalDay();
   if (!rowId) return;
+  // v16.52 — ล้างวันที่/คำค้นที่ค้างอยู่ ไม่งั้นรายการที่จะไปหาถูกซ่อน
+  _lf[type] = null; _syncListDateBar(type);
+  const _q = document.getElementById(`lt-input-${type}`); if (_q) _q.value = '';
   const tabBtn = document.querySelector(`.tab-btn[onclick*="'${type}'"]`);
   if (tabBtn) tabBtn.click();
   setTimeout(() => {
@@ -16238,8 +16416,8 @@ function goToRecord(type, rowId) {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         el.classList.add('rc-flash');
         setTimeout(() => el.classList.remove('rc-flash'), 2000);
-      } else if (++tries < 14) {
-        setTimeout(tick, 220);   // ลิสต์อาจกำลังโหลด → ลองหาซ้ำ ~3 วิ
+      } else if (++tries < 45) {
+        setTimeout(tick, 220);   // ลิสต์อาจกำลังโหลด → ลองหาซ้ำ ~10 วิ
       }
     };
     setTimeout(tick, 250);
@@ -17241,6 +17419,7 @@ const CMD_PAGES = [
   { type:'page', icon:'🔍', title:'อ่านภาพ (OCR)',  sub:'อ่านข้อความจากภาพ',                tab:'ocr' },
 ];
 const CMD_ACTIONS = [
+  { type:'action', icon:'📅', title:'ดูบันทึกตามวันที่',    sub:'รอบรถ · รายรับ · รายจ่าย ของวันที่เลือก', run:()=>openDayBook(), authOnly:true },
   { type:'action', icon:'🌙', title:'สลับโหมดมืด/สว่าง',  sub:'เปลี่ยน theme',           run:()=>toggleTheme() },
   { type:'action', icon:'📤', title:'ส่งออก CSV — เที่ยวรถ',  sub:'ดาวน์โหลดข้อมูลเป็น CSV', run:()=>exportToCsv('truck') },
   { type:'action', icon:'📤', title:'ส่งออก CSV — รายรับ',   sub:'ดาวน์โหลดข้อมูลเป็น CSV', run:()=>exportToCsv('income') },
@@ -17330,36 +17509,30 @@ function cmdSelect(i) {
   } else if (item.type === 'action') {
     item.run();
   } else if (item.type === 'record') {
-    // Navigate to the relevant tab + open record
-    const btn = document.querySelector(`.tab-btn[onclick*="'${item.tab}'"]`);
-    if (btn) btn.click();
-    setTimeout(() => {
-      // Try to switch to list view + scroll to record
-      const listBtn = document.querySelector(`.inner-btn[onclick*="'${item.tab}','list'"]`);
-      if (listBtn) listBtn.click();
-      setTimeout(() => {
-        const el = document.querySelector(`[data-row-id="${item.rowId}"]`);
-        if (el) { el.scrollIntoView({block:'center',behavior:'smooth'}); el.style.transition='background .4s'; el.style.background='#fef3c7'; setTimeout(()=>el.style.background='',1800); }
-      }, 300);
-    }, 100);
+    goToRecord(item.tab, item.rowId);   // v16.52 — เดิมรอแค่ 0.3 วิ ลิสต์ยังโหลดไม่เสร็จเลยไม่เลื่อนไปหา
   }
 }
 function searchAllRecords(q) {
   const hits = [];
-  const tryMatch = (rec, fields, tab, type, iconMap) => {
-    const blob = fields.map(f => String(rec[f]||'')).join(' ').toLowerCase();
+  // v16.52 — ค้นด้วยเลขรอบ / เลขเอกสาร / ยอดเงิน / วันที่ ได้ด้วย · วันที่ที่โชว์ = วันที่ของรายการ
+  const _d = swdpDate => _swdpToISO(swdpDate), day = _swdpParseInput(q);
+  if (day && !isNaN(day)) hits.push({ type:'action', icon:'📅', title:'ดูบันทึกวันที่ ' + fmtDate(_d(day)), sub:'รอบรถ · รายรับ · รายจ่าย ของวันนั้น', run:() => openDayBook(_d(day)) });
+  const tryMatch = (rec, fields, tab, type, iconMap, date, extra) => {
+    const blob = [...fields.map(f => String(rec[f]||'')), date ? fmtDate(date) : '', ...(extra || [])].join(' ').toLowerCase();
     if (blob.includes(q)) {
       hits.push({
-        type:'record', icon: iconMap, tab, rowId: rec.rowId,
+        type:'record', icon: iconMap, tab, rowId: rec.rowId, date: date || '',
         title: fields.slice(0,2).map(f=>rec[f]).filter(Boolean).join(' • ') || '(ไม่มีชื่อ)',
-        sub: type + ' • ' + (rec.timestamp ? new Date(rec.timestamp).toLocaleDateString('th-TH') : ''),
+        sub: [type, rec.tripRound && 'รอบ ' + rec.tripRound, rec.docNumber, date && fmtDate(date)].filter(Boolean).join(' • '),
         meta: ''
       });
     }
   };
-  (_master.truckHistory||[]).forEach   (r => tryMatch(r, ['plateNumber','customerName','origin','destination','cargoList'], 'truck',   'เที่ยวรถ', '🚚'));
-  (_master.incomeHistory||[]).forEach  (r => tryMatch(r, ['customerName','docNumber','incomeItem'],                          'income',  'รายรับ',   '💰'));
-  (_master.expenseHistory||[]).forEach (r => tryMatch(r, ['vendor','expenseDetail','category','plateNumber'],                'expense', 'รายจ่าย',  '💸'));
+  const amt = r => { const a = _detectAmount(r); return [String(a), fmtBaht(a)]; };
+  const newest = a => [...(a || [])].reverse();
+  newest(_master.truckHistory).forEach(r => tryMatch(r, ['plateNumber','customerName','originCustomer','origin','destination','cargoList'], 'truck', 'เที่ยวรถ', '🚚', r.pickupDate || r.jobDate, ['รอบ ' + r.tripRound, 'รอบ #' + r.tripRound, '#' + r.tripRound]));
+  newest(_master.incomeHistory).forEach(r => tryMatch(r, ['customerName','incomeItem','docNumber'], 'income', 'รายรับ', '💰', r.incomeDate, amt(r)));
+  newest(_master.expenseHistory).forEach(r => tryMatch(r, ['vendor','expenseDetail','category','plateNumber','docNumber'], 'expense', 'รายจ่าย', '💸', r.expenseDate, amt(r)));
   (_master.vehicles||[]).forEach  (r => tryMatch(r, ['plateNumber','brand','model'],                                    'vehicle', 'รถ',       '🚛'));
   (_master.customers||[]).forEach (r => tryMatch(r, ['customerName','contactName','phone'],                             'customer','ลูกค้า',   '🏢'));
   (_master.drivers||[]).forEach   (r => tryMatch(r, ['driverName','driverPhone','licenseNumber'],                       'driver',  'คนขับ',    '👤'));
@@ -17476,7 +17649,7 @@ function exportToCsv(type) {
     income:  { data: _master.incomeHistory||[],   name: 'รายรับ',
                cols: ['incomeDate','docNumber','customerName','incomeItem','amount','whtRate','whtAmount','paymentMethod','linkedTripRound','remark'] },
     expense: { data: _master.expenseHistory||[],  name: 'รายจ่าย',
-               cols: ['expenseDate','category','plateNumber','vendor','expenseDetail','amount','paymentMethod','linkedTripRound','remark'] }
+               cols: ['expenseDate','docNumber','category','plateNumber','vendor','expenseDetail','amount','paymentMethod','linkedTripRound','remark'] }
   };
   const cfg = map[type];
   if (!cfg) return;
@@ -17495,7 +17668,7 @@ function exportToCsv(type) {
   const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  const ts = new Date().toISOString().slice(0,10);
+  const ts = _todayKey();
   a.download = `superwealth-${cfg.name}-${ts}.csv`;
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(a.href);
@@ -17529,7 +17702,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.51';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.52';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
@@ -17824,22 +17997,24 @@ function _swdpAttach(input) {
   display.addEventListener('focus', () => _swdpOpen(input, display, wrap));
   // Keyboard: Enter = parse what user typed; ESC = close
   display.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); display.blur(); }
+    // v16.52 — ปิดปฏิทินก่อน ไม่งั้นวันที่ที่พิมพ์ไม่ถูกบันทึก
+    if (e.key === 'Enter') { e.preventDefault(); _swdpClose(); commitTyped(); display.blur(); }
+    else if (e.key === 'Tab') _swdpClose();
   });
   display.addEventListener('blur', () => {
     // Don't parse if picker is still open (user is interacting with it)
-    if (_swdpCurrentPop) return;
+    if (!_swdpCurrentPop) commitTyped();
+  });
+  function commitTyped() {
     const txt = (display.value || '').trim();
-    if (!txt) { input.value = ''; return; }
+    if (!txt) { if (input.value) { input.value = ''; input.dispatchEvent(new Event('change', { bubbles: true })); } return; }
     const parsed = _swdpParseInput(txt);
-    if (parsed) {
+    if (parsed && !isNaN(parsed) && _swdpToISO(parsed) !== input.value) {
       input.value = _swdpToISO(parsed);
       input.dispatchEvent(new Event('change', { bubbles: true }));
-      updateDisplay();
-    } else {
-      updateDisplay();
     }
-  });
+    updateDisplay();
+  }
 
   // Watch external changes (e.g. setDate from JS)
   const origDescriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
@@ -17917,7 +18092,7 @@ function _swdpOpen(input, display, wrap) {
   // Position relative to display input
   function positionPop() {
     const rect = display.getBoundingClientRect();
-    const popW = 290;
+    const popW = pop.offsetWidth || 290;
     const popH = pop.offsetHeight || 350;
     const vw = window.innerWidth, vh = window.innerHeight;
     let left = rect.left;
@@ -17938,6 +18113,7 @@ function _swdpOpen(input, display, wrap) {
     const today = new Date();
     const todayKey = _swdpToISO(today);
     const selectedKey = input.value;
+    const marks = input._swdpMarks ? input._swdpMarks() : null;   // v16.52 — จุดใต้วันที่มีรายการ
     // Year options: BE 2400-2700
     const yearOpts = [];
     for (let y = vy - 50; y <= vy + 50; y++) yearOpts.push(`<option value="${y}" ${y===vy?'selected':''}>${y + 543}</option>`);
@@ -17961,6 +18137,7 @@ function _swdpOpen(input, display, wrap) {
       const cls = ['swdp-day'];
       if (iso === todayKey) cls.push('is-today');
       if (iso === selectedKey) cls.push('is-selected');
+      if (marks && marks.has(iso)) cls.push('has-rec');
       cells += `<button type="button" class="${cls.join(' ')}" data-iso="${iso}">${d}</button>`;
     }
     // Next month head

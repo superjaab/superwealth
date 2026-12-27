@@ -40,7 +40,7 @@ module.exports = async function handler(req, res) {
     // Get sheet metadata (for numeric sheetId) and all rows in parallel
     const [ssResp, valsResp] = await Promise.all([
       sheets.spreadsheets.get({ spreadsheetId: sheetId }),
-      sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `${sheetName}!A:Z` })
+      sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `${sheetName}!A:AB` })
     ]);
 
     const sheetInfo = ssResp.data.sheets.find(s => s.properties.title === sheetName);

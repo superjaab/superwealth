@@ -23,7 +23,7 @@ const SHEET_MAP = {
   bankCheck:       { name:'BankChecks',       dateCol:null              }   // v16.48
 };
 // ชีตที่สร้างตอนบันทึกครั้งแรก — ยังไม่มี = ว่าง (ไม่ใช่ error)
-const OPTIONAL = ['tripPair','bankCheck'];
+const OPTIONAL = ['tripPair','bankCheck','maintenance','fuel','invoice','capitalMovement'];
 
 // 'all' = the three main transaction sheets (used by summary tab)
 const ALL_TYPES = ['income','expense','truck'];

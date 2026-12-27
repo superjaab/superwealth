@@ -754,3 +754,91 @@ body.dark .lt-export { background: #131826; border-color: #2d3548; color: #cbd5e
    END of polish.css — additions stop here.
    To extend, append below and keep :where() for low specificity.
    ──────────────────────────────────────────────────────────────── */
+
+/* ════════════════════════════════════════════════════════════════════
+   v16.52 — เลือกวันที่ในหน้ารายการ + ดูบันทึกตามวันที่
+   ════════════════════════════════════════════════════════════════════ */
+.lt-dates { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; order: 5; }
+.lt-datebox { flex: 0 1 190px; min-width: 150px; }
+.lt-datebox .swdp-display { height: 44px; font-weight: 700; cursor: pointer; }
+.lt-dates.has-date .swdp-display { border-color: #2563eb; background: #eff6ff; color: #1e40af; }
+.lt-step, .lt-chip {
+  height: 44px; min-width: 44px; padding: 0 14px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid #cbd5e1; border-radius: 12px;
+  background: #fff; color: #334155;
+  font-family: inherit; font-size: .85rem; font-weight: 700;
+  cursor: pointer; white-space: nowrap;
+}
+.lt-step { padding: 0; }
+.lt-step:hover, .lt-chip:hover { border-color: #2563eb; color: #1d4ed8; }
+.lt-chip.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.lt-chip--clear { color: #b91c1c; border-color: #fecaca; }
+.lt-count b { color: #1d4ed8; }
+.lt-noday-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; }
+.swdp-day.has-rec { position: relative; }
+.swdp-day.has-rec::after {
+  content: ''; position: absolute; bottom: 4px; left: 50%; width: 5px; height: 5px;
+  margin-left: -2.5px; border-radius: 50%; background: #16a34a;
+}
+.swdp-day.is-selected.has-rec::after { background: #fff; }
+
+#cal-day-modal { z-index: 1200; }
+#del-modal { z-index: 1300; }
+.day-nav { margin-bottom: 12px; }
+.day-sec {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  margin: 14px 0 8px; font-weight: 800; font-size: .95rem; color: #334155;
+}
+.day-row {
+  width: 100%; min-height: 48px; padding: 9px 12px; margin-bottom: 6px;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; color: #1e293b;
+  font-family: inherit; font-size: .9rem; text-align: left; cursor: pointer;
+}
+.day-row:hover { border-color: #2563eb; }
+.day-row-main { min-width: 0; overflow-wrap: anywhere; }
+.day-row-main small { display: block; color: #64748b; font-size: .78rem; margin-top: 2px; }
+.day-row > .priv-amt { font-weight: 800; white-space: nowrap; }
+.day-income { color: #15803d; }
+.day-expense { color: #b91c1c; }
+
+body.dark .lt-step, body.dark .lt-chip { background: #131826; border-color: #334155; color: #cbd5e1; }
+body.dark .lt-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+body.dark .lt-chip--clear { color: #fca5a5; border-color: #7f1d1d; }
+body.dark .lt-count b { color: #93c5fd; }
+body.dark .lt-dates.has-date .swdp-display { background: #172554; border-color: #3b82f6; color: #dbeafe; }
+body.dark .day-sec { color: #e2e8f0; }
+body.dark .day-row { background: #0f172a; border-color: #334155; color: #f1f5f9; }
+body.dark .day-row-main small { color: #94a3b8; }
+body.dark .day-income { color: #4ade80; }
+body.dark .day-expense { color: #fca5a5; }
+@media (max-width: 480px) {
+  .lt-datebox { flex: 1 1 150px; }
+  .lt-chip { flex: 1 1 auto; padding: 0 10px; }
+}
+/* หน้าต่างรายวัน: โหมดมืดเดิมหัว/การ์ดยังเป็นสีขาว และพื้นโปร่งจนเห็นหน้าหลัง */
+body.dark #cal-day-modal .cal-modal-box { background: #131826 !important; }
+body.dark #cal-day-modal .cal-modal-head { background: #131826; border-bottom-color: #334155; }
+body.dark #cal-day-modal .cal-modal-title { color: #f1f5f9; }
+body.dark #cal-day-modal .cal-modal-close { background: #334155; color: #e2e8f0; }
+body.dark #cal-day-modal .cal-trip-card { background: #1e293b; }
+body.dark #cal-day-modal .cal-trip-plate, body.dark #cal-day-modal .cal-trip-row b { color: #f1f5f9; }
+body.dark #cal-day-modal .cal-trip-row { color: #cbd5e1 !important; }
+body.dark #cal-day-modal .cal-trip-actions { border-top-color: #334155 !important; }
+.cal-modal-close { width: 44px !important; height: 44px !important; flex-shrink: 0; }
+@media (max-width: 640px) {
+  /* แถบสรุป 2 คอลัมน์ เห็นรอบที่เลือกได้โดยไม่ต้องเลื่อนไกล */
+  #truck-list .sw-trip-stats { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+  #truck-list .sw-stat { padding: 10px 8px !important; min-height: 0 !important; }
+  #truck-list .sw-stat-icon { display: none !important; }
+  #truck-list .sw-stat-value { font-size: 1rem !important; }
+  .day-nav { flex-wrap: nowrap; gap: 6px; }
+  .day-nav .lt-datebox { min-width: 0; flex: 1 1 0; }
+  .day-nav .lt-chip { flex: 0 0 auto; }
+  .day-nav .swdp-display { padding: 9px 30px 9px 8px !important; font-size: .82rem !important; }
+}
+/* มือถือ: ปุ่มวันกว้าง 44px × 7 ล้นกรอบปฏิทิน → วันเสาร์ถูกตัดขอบ */
+.swdp-day { min-width: 0 !important; width: 100%; padding: 0; }
+.swdp-weekdays, .swdp-days { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; }
+@media (max-width: 640px) { .swdp-pop { width: min(336px, calc(100vw - 16px)); max-width: none; } }
