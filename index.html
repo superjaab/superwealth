@@ -5373,7 +5373,7 @@
             style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-weight:800;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;transition:all .2s ease">
       <span id="auth-icon">🔓</span><span id="auth-label">เข้าสู่ระบบ</span>
     </button>
-    <span class="version" style="display:block;text-align:center">v16.50 | 27/12/2026</span>
+    <span class="version" style="display:block;text-align:center">v16.51 | 27/12/2026</span>
   </div>
 </aside>
 
@@ -15791,21 +15791,23 @@ function _detectAmount(r) {
 // ─── v15.65 — FORECAST (คาดการณ์) — ใส่ค่าเที่ยวสมมุติของรอบที่ยังไม่จ่าย → ดูภาพรวมที่คาดว่าจะได้
 //   เป็นการประมาณการล้วน ไม่บันทึกลง Sheet, อยู่ใน memory/DOM, หายเมื่อรีเฟรช
 // v16.48 — ยอดที่เคยได้ล่าสุดของเที่ยวแบบเดียวกัน (ลูกค้า+เส้นทาง ก่อน แล้วค่อยเส้นทางอย่างเดียว)
+// v16.51 — เส้นทางนี้ยังไม่เคยได้เงิน → ประเมินจากต้นทาง: ลูกค้าต้นทางเดียวกัน ก่อน แล้วค่อยจังหวัดต้นทางเดียวกัน (est = true)
 function _fcLastPaid(trip) {
   const n = s => String(s || '').toLowerCase().replace(/[^a-z0-9\u0E01-\u0E4E]/g, '');   // ตัดอิโมจิ/ช่องว่าง
-  const k = t => [n(t.origin) + '|' + n(t.destination), n(t.originCustomer), n(t.customerName)];
-  const [route, oc, cn] = k(trip), maps = _incomeByTripMaps();
+  const k = t => [n(t.origin) + '|' + n(t.destination), n(t.originCustomer), n(t.customerName), n(t.origin)];
+  const [route, oc, cn, from] = k(trip), maps = _incomeByTripMaps();
   if (route === '|' && !oc) return null;
   let best = null;
   (_master.truckHistory || []).forEach(t => {
     if (t.rowId === trip.rowId) return;
     const amt = (t.rowId && maps.byRow[t.rowId]) || (parseFloat(t.freightCost) || 0);
-    const [r2, oc2, cn2] = k(t);
-    if (!(amt > 0) || r2 !== route) return;
+    const [r2, oc2, cn2, from2] = k(t);
+    if (!(amt > 0)) return;
     const same = oc2 !== oc ? 0 : cn2 === cn ? 2 : 1;
-    if (route === '|' && same < 2) return;
-    const key = same * 1e6 + (+t.tripRound || 0);
-    if (!best || key > best.key) best = { key, same, amt: _money2(amt), round: t.tripRound };
+    const exact = r2 === route && (route !== '|' || same === 2);
+    if (!exact && !(oc && same) && !(from && from2 === from)) return;
+    const key = (exact ? 3 + same : same ? 2 : 1) * 1e6 + (+t.tripRound || 0);
+    if (!best || key > best.key) best = { key, same, est: !exact, amt: _money2(amt), round: t.tripRound, dest: t.destination || '' };
   });
   return best;
 }
@@ -15828,18 +15830,18 @@ function openForecast() {
     list.innerHTML = '<div style="text-align:center;color:#16a34a;padding:24px;font-weight:700">✅ ทุกรอบในช่วงนี้จ่ายครบแล้ว<br><span style="font-size:.8rem;font-weight:500;color:#94a3b8">ไม่มีรอบค้างจ่ายให้คาดการณ์</span></div>';
   } else {
     list.innerHTML =
-      `<div style="font-size:.8rem;color:#64748b;margin-bottom:10px">พบ <b style="color:#7c3aed">${unpaid.length}</b> รอบที่ยังไม่จ่าย — เติมยอดล่าสุดที่เคยได้ของเที่ยวแบบเดียวกันให้แล้ว แตะที่ยอดเพื่อแก้ได้</div>` +
+      `<div style="font-size:.8rem;color:#64748b;margin-bottom:10px">พบ <b style="color:#7c3aed">${unpaid.length}</b> รอบที่ยังไม่จ่าย — เติมยอดล่าสุดที่เคยได้ของเที่ยวแบบเดียวกันให้แล้ว เส้นทางใหม่ประเมินจากต้นทาง (ตัวสีส้ม) แตะที่ยอดเพื่อแก้ได้</div>` +
       unpaid.map(t => {
         const dates = _tripDatesText(t);
         const who = t.originCustomer || t.customerName || '';
         const own = parseFloat(t.freightCost) || 0, last = own > 0 ? null : _fcLastPaid(t);
         const def = own > 0 ? formatMoneyDisplay(String(own)) : last ? formatMoneyDisplay(String(last.amt)) : '';
-        const from = own > 0 ? 'ค่าขนส่งที่ลงไว้' : last ? (last.same ? `เท่ารอบ #${last.round} ที่เคยได้` : `เส้นทางเดียวกับรอบ #${last.round} (คนละลูกค้า)`) : 'ยังไม่เคยได้เงินเส้นทางนี้ — กรอกเอง';
+        const from = own > 0 ? 'ค่าขนส่งที่ลงไว้' : last && last.est ? `ประเมินจากต้นทาง${last.same ? 'เดียวกัน' : 'จังหวัดเดียวกัน'} รอบ #${last.round}${last.dest ? ' (ไป' + last.dest + ')' : ''}` : last ? (last.same ? `เท่ารอบ #${last.round} ที่เคยได้` : `เส้นทางเดียวกับรอบ #${last.round} (คนละลูกค้า)`) : 'ยังไม่เคยได้เงินจากต้นทางนี้ — กรอกเอง';
         return `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9">
           <div style="flex:1;min-width:0">
             <div style="font-weight:700;color:#0f172a">รอบ #${escHtml(String(t.tripRound))} <span style="font-size:.72rem;color:#94a3b8;font-weight:500">${escHtml(t.plateNumber || '')}</span></div>
             <div style="font-size:.72rem;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(dates)}${who ? ' • ' + escHtml(who) : ''}</div>
-            <div style="font-size:.72rem;font-weight:600;color:${def ? '#7c3aed' : '#b45309'}">${escHtml(from)}</div>
+            <div style="font-size:.72rem;font-weight:600;color:${def && !(last && last.est) ? '#7c3aed' : '#b45309'}">${escHtml(from)}</div>
           </div>
           <input type="text" inputmode="decimal" class="fc-amt" aria-label="ยอดคาดการณ์รอบ #${escAttr(String(t.tripRound))}" value="${def}" placeholder="0.00"
                  oninput="this.value=formatMoneyDisplay(this.value);forecastCalc()"
@@ -16738,7 +16740,7 @@ function _realProfitByMonth(months) {
         const here = _tripMonth(l.t) === m;
         if (here) o.trips++;
         if (got(l.t)) return;
-        const guess = l.rev > 0 ? 0 : (_fcLastPaid(l.t) || {}).amt || 0;   // ยังไม่ได้เงิน → ประมาณจากยอดที่เคยได้
+        const guess = l.rev > 0 ? 0 : (_fcLastPaid(l.t) || {}).amt || 0;   // ยังไม่ได้เงิน → ประมาณจากยอดที่เคยได้ (เส้นทางใหม่ = ประเมินจากต้นทาง)
         o.add += guess * u.share;
         if (here) { o.wait++; if (!guess && !(l.rev > 0)) o.noGuess++; }
       });
@@ -17527,7 +17529,7 @@ document.addEventListener('keydown', e => {
 // (function-wrapping doesn't work because intra-script calls resolve
 //  via local script binding, not window property)
 // ─── AUTO-UPDATE DETECTOR — เช็คเวอร์ชันใหม่ทุก 30 วินาที ───
-const APP_VERSION = 'v16.50';  // ⚠️ ต้องตรงกับเลขใน version stamp
+const APP_VERSION = 'v16.51';  // ⚠️ ต้องตรงกับเลขใน version stamp
 let _updateBannerShown = false;
 
 // v14.25 — Parse version string like "v14.24" → [14, 24] for comparison
